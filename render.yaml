@@ -9,3 +9,5 @@ services:
     envVars:
       - key: PORT
         value: "8080"
+      - key: MAYHEM_REGIONS
+        value: '{"home":"singapore","regions":[{"id":"singapore","label":"Singapore","origin":"https://viber-mayhem-next.onrender.com"},{"id":"frankfurt","label":"Europe","origin":"https://viber-mayhem-next-frankfurt.onrender.com"},{"id":"oregon","label":"US West","origin":"https://viber-mayhem-next-oregon.onrender.com"}]}'
