@@ -15,7 +15,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY --from=build /app/online-dist ./online-dist
 COPY --from=build /app/server ./server
-COPY --from=build /app/src/arena.ts /app/src/simulation.ts /app/src/online-protocol.ts /app/src/online-regions.ts ./src/
+COPY --from=build /app/src ./src
 COPY --from=build /app/pizza-party/geometry.ts /app/pizza-party/layout.ts /app/pizza-party/navigation.ts /app/pizza-party/network-state.ts /app/pizza-party/shared-orders.ts /app/pizza-party/simulation.ts ./pizza-party/
 USER node
 EXPOSE 8080
