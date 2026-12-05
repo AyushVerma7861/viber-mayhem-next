@@ -62,6 +62,7 @@ type Options = {
     view(): HeistFrame | undefined;
     send(direction: Vec, ringBell: boolean, quickStep?: Vec): void;
   };
+  onRematch?(): void;
   onExit(): void;
 };
 
@@ -182,7 +183,7 @@ function face(viber: Viber): HTMLImageElement {
   return image;
 }
 
-export function openBankHeist(options: Options): void {
+export function openBankHeist(options: Options): () => void {
   const cast = viberParty(options.selected);
   const office = options.closingBell;
   const officeAudio = office?.arena.polished ? new OfficeAudio(office.arena) : undefined;
@@ -875,6 +876,10 @@ export function openBankHeist(options: Options): void {
   if (office) document.addEventListener('webkitfullscreenchange', syncFullscreen, listener);
   function activateDialog(): void {
     if (graphicsLost || mask.hidden) return;
+    if (options.remote) {
+      options.onRematch?.();
+      return;
+    }
     if (!view) showMaps();
     else if (paused) {
       clearInput();
@@ -969,4 +974,5 @@ export function openBankHeist(options: Options): void {
   syncSound();
   if (office?.startImmediately) start(office.arena);
   else arenaList.querySelector('button')?.focus({ preventScroll: true });
+  return exit;
 }

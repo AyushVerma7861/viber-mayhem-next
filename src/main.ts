@@ -499,6 +499,7 @@ function playClosingBellFromHub(): void {
 let heistFrame: HeistView | undefined;
 let heistRound = -1;
 let heistOpen = false;
+let heistClose: (() => void) | undefined;
 
 function receiveHeistSnapshot(snapshot: HeistSnapshot): void {
   if (snapshot.round !== heistRound) return;
@@ -506,6 +507,9 @@ function receiveHeistSnapshot(snapshot: HeistSnapshot): void {
 }
 
 function openClosingBellOnline(round: number): void {
+  heistClose?.();
+  heistClose = undefined;
+  online?.close();
   heistRound = round;
   heistFrame = undefined;
   heistOpen = true;
@@ -514,7 +518,7 @@ function openClosingBellOnline(round: number): void {
   syncAudioMix();
   document.title = 'Closing Bell · Viber Mayhem';
   window.scrollTo(0, 0);
-  openBankHeist({
+  heistClose = openBankHeist({
     selected,
     newSeed,
     sound: () => effectsVolume > 0,
@@ -525,7 +529,9 @@ function openClosingBellOnline(round: number): void {
       view: () => heistFrame,
       send: direction => online?.sendHeistInput(heistRound, direction),
     },
+    onRematch: () => online?.rematch(),
     onExit() {
+      heistClose = undefined;
       heistOpen = false;
       showOnlineRoom();
     },
