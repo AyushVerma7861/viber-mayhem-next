@@ -222,20 +222,71 @@ kbd {
 @media (prefers-reduced-motion: reduce) { .score.pop { animation: none; } }
 
 
-/* First-run control choice */
+/* Control style picker */
 .controls-dialog {
-  border: 1px solid #f6dac53a; border-radius: 18px; padding: 22px 22px 18px;
-  background: #2a1720; color: #f8e4cf; max-width: 380px; width: calc(100% - 32px);
+  width: min(460px, calc(100% - 32px)); padding: 24px 24px 18px;
+  border: 1px solid #f6dac53d; border-radius: 20px; background: #2b1822;
+  color: #f8e4cf; box-shadow: 0 30px 80px #0b0509cc;
 }
-.controls-dialog::backdrop { background: #150b10cc; }
-.controls-dialog h2 { margin: 0 0 6px; font-size: 20px; }
-.controls-dialog p { margin: 0 0 14px; font-size: 13px; color: #e2c4ad; }
-.control-choice {
-  display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 11px 13px;
-  border: 1px solid #f6dac533; border-radius: 12px; background: #3a2029; color: #ffe9d2;
-  font: inherit; cursor: pointer;
+.controls-dialog::backdrop { background: #140a10d9; animation: controlFade .2s ease both; }
+.controls-dialog[open] { animation: controlIn .26s cubic-bezier(.2,.9,.3,1.15) both; }
+@keyframes controlIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes controlFade { from { opacity: 0; } to { opacity: 1; } }
+.control-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.control-kicker {
+  font-size: 10px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase;
+  color: #ffbe76; padding: 5px 9px; border: 1px solid #ffbe7647; border-radius: 999px;
 }
-.control-choice:hover, .control-choice:focus-visible { border-color: #ffbe76; background: #472833; }
-.control-choice b { display: block; font-size: 14px; }
-.control-choice span { display: block; font-size: 12px; color: #cfa994; margin-top: 2px; }
+.control-close {
+  width: 30px; height: 30px; border-radius: 50%; border: 1px solid #f6dac533;
+  background: #3a2029; color: #f8e4cf; font: 400 20px/1 system-ui, sans-serif; cursor: pointer;
+  transition: background .16s, transform .16s;
+}
+.control-close:hover { background: #563040; transform: rotate(90deg); }
+.controls-dialog h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.control-sub { margin: 6px 0 18px; font-size: 13px; line-height: 1.5; color: #d6b3a0; }
+.control-grid { display: grid; gap: 10px; }
+.control-card {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  padding: 13px 14px; border: 1px solid #f6dac52e; border-radius: 14px;
+  background: #3a2029; color: #ffe9d2; font: inherit; cursor: pointer;
+  transition: transform .18s, border-color .18s, background .18s;
+}
+.control-card:hover { transform: translateY(-2px); border-color: #ffbe76; background: #472833; }
+.control-card:active { transform: translateY(0) scale(.99); }
+.control-card[data-selected="true"] {
+  border-color: #ffbe76; background: #4d2b32;
+  box-shadow: inset 0 0 0 1px #ffbe7666;
+}
+.control-icon {
+  flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 12px; background: #24141d; border: 1px solid #f6dac526;
+}
+.control-icon svg { width: 24px; height: 24px; fill: none; stroke: #ffc98a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.control-label { flex: 1; min-width: 0; }
+.control-label b { display: block; font-size: 15px; }
+.control-label small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.35; color: #cfa994; }
+.control-tick {
+  flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%;
+  border: 1.5px solid #f6dac558; transition: background .18s, border-color .18s;
+}
+.control-card[data-selected="true"] .control-tick { background: #ffbe76; border-color: #ffbe76; }
+.control-card[data-selected="true"] .control-tick::after { content: ''; display: block; width: 5px; height: 10px; margin: 2px 0 0 7px; border: solid #2b1822; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.control-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 11px; color: #c09a88; }
+.control-foot-dot { width: 6px; height: 6px; border-radius: 50%; background: #ffbe76; }
+.controls-dialog[data-device="desktop"] .c-touch { display: none; }
+.controls-dialog[data-device="touch"] .c-mouse { display: none; }
 .stage[data-control="mouse"] #arena { cursor: crosshair; }
+.stage[data-control="mouse"] .keys-kb, .stage[data-control="mouse"] .keyboard-copy { display: none; }
+.stage:not([data-control="mouse"]) .keys-mouse, .stage:not([data-control="mouse"]) .mouse-copy { display: none; }
+.keys-mouse { display: inline-flex; align-items: center; gap: 6px; }
+.control-change {
+  margin-top: 8px; padding: 7px 14px; border-radius: 10px; border: 1px solid #f6dac545;
+  background: transparent; color: #e8c6b0; font: inherit; font-size: 12px; cursor: pointer;
+  transition: background .16s, border-color .16s;
+}
+.control-change:hover { background: #3a2029; border-color: #ffbe76; }
+@media (prefers-reduced-motion: reduce) {
+  .controls-dialog[open], .controls-dialog::backdrop { animation: none; }
+  .control-card, .control-close, .control-change { transition: none; }
+}

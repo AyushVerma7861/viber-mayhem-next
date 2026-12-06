@@ -48,7 +48,7 @@
         </div>
         <div id="bottom-hud" class="bottom-hud" hidden>
           <div id="ammo" class="ammo"><span class="pie-icon" aria-hidden="true"></span><span id="ammo-label">Find a pie</span></div>
-          <div class="key-guide"><kbd>WASD</kbd><span>Move</span><kbd>Space</kbd><span>Throw</span></div>
+          <div class="key-guide"><span class="keys-kb"><kbd>WASD</kbd><span>Move</span><kbd>Space</kbd><span>Throw</span></span><span class="keys-mouse"><kbd>WASD</kbd><span>Move</span><kbd>Click</kbd><span>Throw</span></span></div>
         </div>
 
         <div id="overlay" class="overlay">
@@ -61,26 +61,38 @@
             </div>
             <button id="primary" class="primary" type="button" aria-keyshortcuts="Enter">Start round</button>
             <button id="restart" class="restart" type="button" hidden>Restart round</button>
-            <p id="intro-controls" class="intro-controls"><span class="keyboard-copy">WASD or arrows move · Press Space to throw where you’re heading</span><span class="touch-copy">Drag to move and aim · Lift to throw</span></p>
+            <button id="change-controls" class="control-change" type="button" hidden>Change controls</button>
+            <p id="intro-controls" class="intro-controls"><span class="keyboard-copy">WASD or arrows move · Press Space to throw where you’re heading</span><span class="mouse-copy">WASD moves · Aim with the mouse · Left or right click to throw</span><span class="touch-copy">Drag to move and aim · Lift to throw</span></p>
           </section>
         </div>
         <pre id="debug" hidden aria-hidden="true"></pre>
       </div>
     </main>
     <dialog id="controls-dialog" class="controls-dialog">
-      <form method="dialog">
-        <h2>How do you want to aim?</h2>
-        <p>Both are fair. The mouse is simply quicker to point.</p>
-        <button type="submit" value="mouse" class="control-choice" data-control-choice="mouse">
-          <b>Mouse + keyboard</b><span>Aim with the pointer, move with WASD</span>
+      <div class="control-head">
+        <span class="control-kicker">Play your way</span>
+        <button id="control-close" class="control-close" type="button" aria-label="Close">×</button>
+      </div>
+      <h2>How do you want to aim?</h2>
+      <p class="control-sub">Pick a style. You can change it any time from the pause menu.</p>
+      <div class="control-grid">
+        <button type="button" class="control-card c-mouse" data-control-choice="mouse">
+          <span class="control-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="5"/><path d="M12 2v8M7 10h10"/></svg></span>
+          <span class="control-label"><b>Mouse + keyboard</b><small>Move with WASD, aim with the pointer, click to throw</small></span>
+          <span class="control-tick" aria-hidden="true"></span>
         </button>
-        <button type="submit" value="keyboard" class="control-choice" data-control-choice="keyboard">
-          <b>Keyboard only</b><span>Aim in eight directions, with a soft snap onto opponents</span>
+        <button type="button" class="control-card c-keyboard" data-control-choice="keyboard">
+          <span class="control-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 15h10"/></svg></span>
+          <span class="control-label"><b>Keyboard only</b><small>Aim as you move, with a soft snap onto opponents</small></span>
+          <span class="control-tick" aria-hidden="true"></span>
         </button>
-        <button type="submit" value="touch" class="control-choice" data-control-choice="touch">
-          <b>Touch</b><span>Drag to move and aim, lift to throw</span>
+        <button type="button" class="control-card c-touch" data-control-choice="touch">
+          <span class="control-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="14" rx="5"/><path d="M12 16v5M7 16h10"/></svg></span>
+          <span class="control-label"><b>Touch</b><small>Drag to move and aim, lift to throw</small></span>
+          <span class="control-tick" aria-hidden="true"></span>
         </button>
-      </form>
+      </div>
+      <div class="control-foot"><span class="control-foot-dot"></span><span id="control-hint">Choose a style to start</span></div>
     </dialog>
     <script type="module" src="../src/pie/main.ts"></script>
   </body>

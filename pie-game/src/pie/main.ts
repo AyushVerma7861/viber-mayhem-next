@@ -21,6 +21,7 @@ const canvas = element<HTMLCanvasElement>('arena');
 const overlay = element('overlay');
 const primary = element<HTMLButtonElement>('primary');
 const restart = element<HTMLButtonElement>('restart');
+const changeControls = element<HTMLButtonElement>('change-controls');
 const pauseButton = element<HTMLButtonElement>('pause');
 const fullscreenButton = element<HTMLButtonElement>('fullscreen');
 const soundButton = element<HTMLButtonElement>('sound');
@@ -60,10 +61,19 @@ let controlMode: ControlMode =
 function setControlMode(mode: ControlMode): void {
   controlMode = mode;
   stage.dataset.control = mode;
+  stage.dataset.touch = String(isTouch());
+  markSelection();
   try { localStorage.setItem(controlSetting, mode); } catch { /* storage can be blocked */ }
 }
 
+function markSelection(): void {
+  for (const card of document.querySelectorAll<HTMLElement>('[data-control-choice]')) {
+    card.dataset.selected = String(card.dataset.controlChoice === controlMode);
+  }
+}
+
 stage.dataset.control = controlMode;
+markSelection();
 const needsLandscape = () => isTouch() && orientation.matches;
 const audioSetting = 'viber-mayhem-pie-sound';
 let sound = true;
@@ -151,20 +161,38 @@ function queueToss(heading: Vec): void {
 }
 
 const controlsDialog = document.getElementById('controls-dialog') as HTMLDialogElement | null;
-controlsDialog?.addEventListener('click', event => {
-  const choice = (event.target as HTMLElement).closest('[data-control-choice]');
-  if (choice instanceof HTMLElement) setControlMode(choice.dataset.controlChoice as ControlMode);
-});
-if (controlsDialog && savedControl === null && typeof controlsDialog.showModal === 'function') {
+if (controlsDialog) {
+  controlsDialog.dataset.device = isTouch() ? 'touch' : 'desktop';
+  controlsDialog.addEventListener('click', event => {
+    const choice = (event.target as HTMLElement).closest('[data-control-choice]');
+    if (choice instanceof HTMLElement) {
+      setControlMode(choice.dataset.controlChoice as ControlMode);
+      controlsDialog.close();
+    }
+  });
+  element('control-close').addEventListener('click', () => controlsDialog.close());
+  changeControls.addEventListener('click', () => controlsDialog.showModal());
+}
+if (controlsDialog && savedControl === null && !isTouch() && typeof controlsDialog.showModal === 'function') {
   controlsDialog.showModal();
 }
 
 let pointer: { x: number; y: number } | undefined;
+let mouseThrowRequests = 0;
 canvas.addEventListener('pointermove', event => {
   if (event.pointerType === 'touch') return;
   pointer = { x: event.clientX, y: event.clientY };
 });
 canvas.addEventListener('pointerleave', () => { pointer = undefined; });
+canvas.addEventListener('pointerdown', event => {
+  if (controlMode !== 'mouse' || event.pointerType === 'touch') return;
+  if (event.button !== 0 && event.button !== 2) return;
+  event.preventDefault();
+  pointer = { x: event.clientX, y: event.clientY };
+  pendingThrow ??= currentAim(courtDirection(movement(), camera));
+  mouseThrowRequests++;
+});
+canvas.addEventListener('contextmenu', event => event.preventDefault());
 
 // Soft snap: within 22.5 degrees of an opponent, keyboard aim locks onto them.
 const SNAP_CONE = Math.cos((22.5 * Math.PI) / 180);
@@ -443,7 +471,7 @@ window.addEventListener('keydown', event => {
   if (moveKeys[event.code] && active()) {
     event.preventDefault();
     if (!paused && !needsLandscape()) held.add(event.code);
-  } else if (event.code === 'Space' && active() && !buttonFocused) {
+  } else if (event.code === 'Space' && active() && !buttonFocused && controlMode !== 'mouse') {
     event.preventDefault();
     if (!event.repeat && !finger) {
       const move = courtDirection(movement(), camera);
@@ -491,6 +519,7 @@ function updateOverlay(now: number): void {
   element('intro-controls').hidden = state !== 'lobby';
   element('final-score').hidden = state !== 'result';
   restart.hidden = state !== 'paused';
+  changeControls.hidden = state !== 'paused';
   primary.hidden = state === 'rotate' || state === 'graphics';
 
   switch (state) {
@@ -586,6 +615,7 @@ if (query.has('debug')) {
       ovens: match.ovens.map(oven => ({ position: { ...oven.pos }, refillAt: oven.refillAt })),
       shots: match.shots.map(shot => ({ ...shot, y: LAUNCH_Y, pos: { ...shot.pos }, direction: { ...shot.direction } })),
       camera: view?.framing(), visuals: view?.impactState(), aimOrigin: view?.aimOrigin(match.players[0].pos),
+      mouseThrowRequests,
     }),
   });
 }
