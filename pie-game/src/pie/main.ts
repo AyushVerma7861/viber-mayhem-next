@@ -46,6 +46,24 @@ const coarse = matchMedia('(pointer: coarse)');
 const orientation = matchMedia('(orientation: portrait)');
 let touchMode: boolean | undefined;
 const isTouch = () => touchMode ?? (coarse.matches && navigator.maxTouchPoints > 0);
+
+type ControlMode = 'keyboard' | 'mouse' | 'touch';
+const controlSetting = 'viber-mayhem-pie-control';
+const savedControl = (() => {
+  try { return localStorage.getItem(controlSetting); } catch { return null; }
+})();
+let controlMode: ControlMode =
+  savedControl === 'mouse' || savedControl === 'keyboard' || savedControl === 'touch'
+    ? savedControl
+    : isTouch() ? 'touch' : 'keyboard';
+
+function setControlMode(mode: ControlMode): void {
+  controlMode = mode;
+  stage.dataset.control = mode;
+  try { localStorage.setItem(controlSetting, mode); } catch { /* storage can be blocked */ }
+}
+
+stage.dataset.control = controlMode;
 const needsLandscape = () => isTouch() && orientation.matches;
 const audioSetting = 'viber-mayhem-pie-sound';
 let sound = true;
@@ -130,6 +148,60 @@ function movement(): Vec {
 
 function queueToss(heading: Vec): void {
   if (isPlaying() && match.canToss(match.players[0])) pendingThrow ??= heading;
+}
+
+const controlsDialog = document.getElementById('controls-dialog') as HTMLDialogElement | null;
+controlsDialog?.addEventListener('click', event => {
+  const choice = (event.target as HTMLElement).closest('[data-control-choice]');
+  if (choice instanceof HTMLElement) setControlMode(choice.dataset.controlChoice as ControlMode);
+});
+if (controlsDialog && savedControl === null && typeof controlsDialog.showModal === 'function') {
+  controlsDialog.showModal();
+}
+
+let pointer: { x: number; y: number } | undefined;
+canvas.addEventListener('pointermove', event => {
+  if (event.pointerType === 'touch') return;
+  pointer = { x: event.clientX, y: event.clientY };
+});
+canvas.addEventListener('pointerleave', () => { pointer = undefined; });
+
+// Soft snap: within 22.5 degrees of an opponent, keyboard aim locks onto them.
+const SNAP_CONE = Math.cos((22.5 * Math.PI) / 180);
+let aimDirection: Vec = { x: 1, z: 0 };
+
+function snapToOpponent(direction: Vec): Vec {
+  const me = match.players[0];
+  let best: Vec | undefined;
+  let bestDot = SNAP_CONE;
+  for (const other of match.players) {
+    if (other.team === me.team) continue;
+    const dx = other.pos.x - me.pos.x;
+    const dz = other.pos.z - me.pos.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 1e-4) continue;
+    const unit = { x: dx / distance, z: dz / distance };
+    const dot = unit.x * direction.x + unit.z * direction.z;
+    if (dot > bestDot) { bestDot = dot; best = unit; }
+  }
+  return best ?? direction;
+}
+
+function currentAim(move: Vec): Vec {
+  if (controlMode === 'mouse' && pointer && view) {
+    const point = view.deckPoint(pointer.x, pointer.y);
+    if (point) {
+      const me = match.players[0];
+      const dx = point.x - me.pos.x;
+      const dz = point.z - me.pos.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > 0.08) return { x: dx / distance, z: dz / distance };
+    }
+  }
+  if (move.x || move.z) {
+    aimDirection = move;
+  }
+  return controlMode === 'keyboard' ? snapToOpponent(aimDirection) : aimDirection;
 }
 
 touchMove.addEventListener('pointerdown', event => {
@@ -526,10 +598,11 @@ function frame(now: number): void {
     else {
       remainder = plan.remainder;
       const move = courtDirection(movement(), camera);
+      const aim = currentAim(move);
       for (let remaining = plan.steps; remaining > 0 && active(); remaining--) {
-        const shot = pendingThrow;
+        const toss = !!pendingThrow;
         pendingThrow = undefined;
-        match.step({ move, aim: shot ? { direction: shot } : undefined, toss: !!shot });
+        match.step({ move, aim: { direction: aim }, toss });
         for (const event of match.events) consume(event, now);
       }
     }

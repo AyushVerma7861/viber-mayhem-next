@@ -221,3 +221,21 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) { .score.pop { animation: none; } }
 
+
+/* First-run control choice */
+.controls-dialog {
+  border: 1px solid #f6dac53a; border-radius: 18px; padding: 22px 22px 18px;
+  background: #2a1720; color: #f8e4cf; max-width: 380px; width: calc(100% - 32px);
+}
+.controls-dialog::backdrop { background: #150b10cc; }
+.controls-dialog h2 { margin: 0 0 6px; font-size: 20px; }
+.controls-dialog p { margin: 0 0 14px; font-size: 13px; color: #e2c4ad; }
+.control-choice {
+  display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 11px 13px;
+  border: 1px solid #f6dac533; border-radius: 12px; background: #3a2029; color: #ffe9d2;
+  font: inherit; cursor: pointer;
+}
+.control-choice:hover, .control-choice:focus-visible { border-color: #ffbe76; background: #472833; }
+.control-choice b { display: block; font-size: 14px; }
+.control-choice span { display: block; font-size: 12px; color: #cfa994; margin-top: 2px; }
+.stage[data-control="mouse"] #arena { cursor: crosshair; }

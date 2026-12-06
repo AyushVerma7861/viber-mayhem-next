@@ -183,6 +183,8 @@ export class BakeryView {
 
   private lastRenderTime = 0;
   private readonly cameraLook = new THREE.Vector3(0, 0.88, 0);
+  private readonly aimRay = new THREE.Raycaster();
+  private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
   private readonly deckCorners: THREE.Vector3[] = [];
   private readonly framePoints: THREE.Vector3[] = [];
 
@@ -529,6 +531,18 @@ export class BakeryView {
       crateBursts: this.crateBursts, puffs: this.spray.size,
       markedCrates: this.crateMeshes.filter(crate => crate.stamp.visible).length,
     };
+  }
+
+  /** Converts a pointer position into the point on the deck it hovers, for mouse aiming. */
+  deckPoint(clientX: number, clientY: number): Vec | undefined {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.aimRay.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    return this.aimRay.ray.intersectPlane(this.deckPlane, hit) ? { x: hit.x, z: hit.z } : undefined;
   }
 
   aimOrigin(position: Vec): { x: number; y: number } {
