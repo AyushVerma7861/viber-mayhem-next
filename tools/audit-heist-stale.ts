@@ -24,7 +24,7 @@ for (let i = 0; i < 60; i++) {
   room.send('input', { round: view.round, sequence: i, x: 1, z: 0 });
   await wait(16);
 }
-await wait(200);
+await wait(900); // let the 450ms stale-input grace window expire
 const stop = { ...frame.view.players[seat].position };
 console.log('last input sent; position', stop.x.toFixed(3), stop.z.toFixed(3));
 
