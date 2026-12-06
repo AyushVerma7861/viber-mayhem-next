@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const output = resolve(root, 'dist/Play Pie in the Face.html');
+const output = resolve(root, 'public/local-playtests/pie-bakery-visual-polish.html');
 
 const result = await build({
   root,

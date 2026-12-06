@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#211827">
+    <meta name="description" content="Pie in the Face is a two-on-two minigame in the Viber Bakery.">
+    <title>Pie in the Face · Viber Mayhem</title>
+    <script type="module" src="../src/pie/main.ts"></script>
+    <link rel="stylesheet" href="../src/pie/style.css">
+  </head>
+  <body>
+    <main id="shell" aria-label="Viber Mayhem">
+      <div id="stage" class="stage" data-phase="lobby">
+        <canvas id="arena" aria-label="3D Viber Bakery kitchen arena"></canvas>
+        <div class="vignette" aria-hidden="true"></div>
+
+        <header class="game-bar">
+          <div class="brand"><img id="brand-mark" class="brand-icon" alt="" draggable="false"><span>VIBER<br>MAYHEM</span></div>
+          <div class="actions">
+            <button id="sound" type="button" aria-label="Sound settings" aria-controls="sound-settings" aria-expanded="false" title="Sound settings"><b aria-hidden="true">♪</b><span>Sound</span></button>
+            <section id="sound-settings" class="sound-settings" aria-label="Sound settings" hidden>
+              <div class="sound-level">
+                <label for="music-volume">Music</label><output id="music-value" aria-hidden="true">65%</output>
+                <input id="music-volume" type="range" min="0" max="100" value="65">
+              </div>
+              <div class="sound-level">
+                <label for="effects-volume">Sound effects</label><output id="effects-value" aria-hidden="true">100%</output>
+                <input id="effects-volume" type="range" min="0" max="100" value="100">
+              </div>
+              <button id="mute-sound" type="button" class="mute-all">Mute all</button>
+            </section>
+            <button id="fullscreen" type="button" aria-label="Toggle fullscreen" aria-pressed="false" title="Fullscreen"><b aria-hidden="true">⛶</b><span>Fullscreen</span></button>
+            <button id="pause" type="button" aria-label="Pause" title="Pause" disabled><b aria-hidden="true">Ⅱ</b><span>Pause</span></button>
+          </div>
+        </header>
+
+        <div id="scoreboard" class="scoreboard" aria-label="Team scores" hidden>
+          <div class="score cream"><div><span>Cream</span><small>Your team</small></div><strong id="cream-score" aria-label="Cream score">0</strong></div>
+          <div class="time" id="timer"><strong id="clock" role="timer" aria-label="Time remaining">0:50</strong><i aria-hidden="true"><i id="time-fill"></i></i></div>
+          <div class="score berry"><strong id="berry-score" aria-label="Berry score">0</strong><div><span>Berry</span></div></div>
+        </div>
+
+        <div id="markers" class="markers" aria-hidden="true"></div>
+        <div id="notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="countdown" class="countdown" aria-hidden="true" hidden></div>
+
+        <div id="touch-move" class="touch-move" aria-label="Drag on the left to move and aim. Lift to throw." hidden>
+          <div id="stick" class="stick"><div id="thumb" class="thumb"></div></div>
+        </div>
+        <button id="toss" class="toss" type="button" aria-label="Throw pie">Throw</button>
+        <div id="bottom-hud" class="bottom-hud" hidden>
+          <div id="ammo" class="ammo"><span class="pie-icon" aria-hidden="true"></span><span id="ammo-label">Find a pie</span></div>
+          <div class="key-guide"><kbd>WASD</kbd><span>Move</span><kbd>Space</kbd><span>Throw</span></div>
+        </div>
+
+        <div id="overlay" class="overlay">
+          <section class="panel" aria-labelledby="overlay-title" aria-describedby="overlay-copy">
+            <div id="hero-pie" class="hero-pie" aria-hidden="true"><span class="pie-icon"></span></div>
+            <h1 id="overlay-title">Pie in the Face</h1>
+            <p id="overlay-copy">Grab a pie from a lit table and splat the other team.</p>
+            <div id="final-score" class="final-score" aria-label="Final score" hidden>
+              <strong id="final-cream" aria-label="Cream">0</strong><span aria-hidden="true">–</span><strong id="final-berry" aria-label="Berry">0</strong>
+            </div>
+            <button id="primary" class="primary" type="button" aria-keyshortcuts="Enter">Start round</button>
+            <button id="restart" class="restart" type="button" hidden>Restart round</button>
+            <p id="intro-controls" class="intro-controls"><span class="keyboard-copy">WASD or arrows move · Press Space to throw where you’re heading</span><span class="touch-copy">Drag to move and aim · Lift to throw</span></p>
+          </section>
+        </div>
+        <pre id="debug" hidden aria-hidden="true"></pre>
+      </div>
+    </main>
+  </body>
+</html>
+

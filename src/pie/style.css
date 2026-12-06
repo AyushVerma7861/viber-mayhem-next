@@ -219,3 +219,14 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) { .score.pop { animation: none; } }
 
+
+/* Touch throw button — hidden on desktop where Space throws. */
+.toss {
+  display: none; position: absolute; right: 20px; bottom: 22px; z-index: 6;
+  align-items: center; justify-content: center; width: 92px; height: 92px;
+  border: 2px solid #ffd9a8; border-radius: 50%; background: #f0902f;
+  color: #2b1a12; font: 800 15px/1 system-ui, sans-serif; letter-spacing: .04em;
+  box-shadow: 0 8px 24px #1a0d12a6; touch-action: none;
+}
+.stage[data-touch="true"] .toss { display: flex; }
+.toss:active { transform: scale(.95); }

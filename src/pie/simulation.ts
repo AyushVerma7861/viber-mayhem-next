@@ -35,7 +35,7 @@ export type Vec = { x: number; z: number };
 export type Team = 0 | 1;
 export type Phase = 'lobby' | 'ready' | 'play' | 'results';
 export type BotMode = 'seek-pie' | 'line-up' | 'hunt' | 'dodge' | 'recover';
-export type PieInput = { move: Vec; toss: boolean };
+export type PieInput = { move: Vec; aim?: Vec; toss: boolean };
 export const ZERO: Vec = { x: 0, z: 0 };
 
 export const TEAMS = [
@@ -332,7 +332,7 @@ export class PieMatch {
     }
 
     for (const bot of this.players.slice(1)) this.planBot(bot);
-    this.movePlayers(input.move);
+    this.movePlayers(input.move, input.aim);
     this.collectPies();
     for (const player of this.players) {
       const bot = this.bots[player.id];
@@ -414,7 +414,7 @@ export class PieMatch {
     return (this.rng >>> 0) / 0x100000000;
   }
 
-  private movePlayers(human: Vec): void {
+  private movePlayers(human: Vec, aim?: Vec): void {
     for (const player of this.players) {
       player.prev = player.pos;
       const bot = this.bots[player.id];
@@ -427,8 +427,11 @@ export class PieMatch {
       player.velocity = add(scale(player.velocity, 1 - traction), scale(target, traction));
       player.pos = limitToCourt(add(player.pos, scale(player.velocity, STEP)), player.team);
 
-      if (!stunned && player.id !== 0 && bot.mode === 'hunt') player.facing = bot.aim;
-      else if (!stunned && magnitude > 0.1) player.facing = movement;
+      const aimVector = player.id === 0 && aim && length(aim) > 0.1 ? unit(aim) : undefined;
+      if (stunned) { /* stunned players keep their last facing */ }
+      else if (player.id !== 0 && bot.mode === 'hunt') player.facing = bot.aim;
+      else if (aimVector) player.facing = aimVector;
+      else if (magnitude > 0.1) player.facing = movement;
     }
 
     // Player-to-player collision avoidance

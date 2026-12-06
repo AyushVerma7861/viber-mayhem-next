@@ -33,6 +33,7 @@ const tileTeamB = mat('#edd8f7', 0, 0.45, 0.03); // Berry side highlight
 const aimDots = 16;
 const CAMERA_HEIGHT = 20.8;
 const CAMERA_DIST_Z = 14.8;
+const MAX_TWIST = 1.75; // ~100 degrees of torso rotation before the legs have to follow
 
 // Create a high-detail 3D pie with fluffy cream swirl and cherry
 function newPie(flavor?: Team): THREE.Group {
@@ -180,7 +181,7 @@ export class BakeryView {
   private readonly rigs: {
     root: THREE.Group; turn: THREE.Group; torso: THREE.Group;
     boots: THREE.Object3D[]; arms: THREE.Object3D[]; shadow: THREE.Mesh; halo: THREE.Mesh;
-    labelHeight: number; handPie: THREE.Group; faceCream: THREE.Mesh;
+    labelHeight: number; handPie: THREE.Group; faceCream: THREE.Mesh; moveYaw: number;
   }[] = [];
 
   // 8 Wall-mounted Pie Plates (4 Left, 4 Right)
@@ -196,6 +197,8 @@ export class BakeryView {
 
   // Projectiles & Guide Arc
   private readonly guideDots: THREE.Mesh[] = [];
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR_Y);
   private readonly piePool: THREE.Group[] = [];
   private readonly splatDecals: { mesh: THREE.Mesh; born: number }[] = [];
   private readonly floatingPuffs: { mesh: THREE.Mesh; vel: THREE.Vector3; born: number }[] = [];
@@ -414,7 +417,7 @@ export class BakeryView {
       rig.turn.rotation.y = player.team === 0 ? Math.PI / 2 : -Math.PI / 2;
 
       this.scene.add(rig.root);
-      this.rigs.push({ ...rig, handPie, faceCream });
+      this.rigs.push({ ...rig, handPie, faceCream, moveYaw: player.team === 0 ? Math.PI / 2 : -Math.PI / 2 });
     }
   }
 
@@ -428,6 +431,18 @@ export class BakeryView {
   private onResize = (): void => {
     this.resize();
   };
+
+  /** Converts a pointer position into the point on the bakery floor it is hovering. */
+  aimPoint(clientX: number, clientY: number): Vec | undefined {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.ground, hit) ? { x: hit.x, z: hit.z } : undefined;
+  }
 
   private resize(): void {
     const width = this.canvas.clientWidth;
@@ -546,10 +561,16 @@ export class BakeryView {
       const posZ = THREE.MathUtils.lerp(player.prev.z, player.pos.z, interpolation);
       rig.root.position.set(posX, 0.02, posZ);
 
-      // Facing Rotation
-      const targetAngle = Math.atan2(player.facing.x, player.facing.z);
-      const diff = Math.atan2(Math.sin(targetAngle - rig.turn.rotation.y), Math.cos(targetAngle - rig.turn.rotation.y));
-      rig.turn.rotation.y += diff * Math.min(1, 24 * dt);
+      // Legs follow movement, torso follows aim; the torso never twists past a natural limit.
+      const aimAngle = Math.atan2(player.facing.x, player.facing.z);
+      const travel = Math.hypot(player.velocity.x, player.velocity.z);
+      if (travel > 0.2) rig.moveYaw = Math.atan2(player.velocity.x, player.velocity.z);
+      const twist = Math.atan2(Math.sin(aimAngle - rig.moveYaw), Math.cos(aimAngle - rig.moveYaw));
+      const held = Math.max(-MAX_TWIST, Math.min(MAX_TWIST, twist));
+      const legTarget = aimAngle - held;
+      const legDiff = Math.atan2(Math.sin(legTarget - rig.turn.rotation.y), Math.cos(legTarget - rig.turn.rotation.y));
+      rig.turn.rotation.y += legDiff * Math.min(1, 12 * dt);
+      rig.torso.rotation.y += (held - rig.torso.rotation.y) * Math.min(1, 18 * dt);
 
       // Animation parameters
       const speed = Math.hypot(player.velocity.x, player.velocity.z);
@@ -565,9 +586,12 @@ export class BakeryView {
       rig.torso.rotation.x = isStunned ? -0.45 : isThrowing ? 0.35 : speed * 0.06;
       rig.torso.rotation.z = isStunned ? Math.sin(clock * 28) * 0.35 : stride * 0.05;
 
-      // Boots gait
-      rig.boots[0].rotation.x = stride * 0.55;
-      rig.boots[1].rotation.x = -stride * 0.55;
+      // Boots gait — side-step while the torso is twisted away from the direction of travel.
+      const strafing = Math.abs(held) > 0.7 && isMoving;
+      rig.boots[0].rotation.x = strafing ? 0 : stride * 0.55;
+      rig.boots[1].rotation.x = strafing ? 0 : -stride * 0.55;
+      rig.boots[0].rotation.z = strafing ? stride * 0.45 : 0;
+      rig.boots[1].rotation.z = strafing ? -stride * 0.45 : 0;
 
       // Arms & Holding Pie
       rig.handPie.visible = player.loaded;
