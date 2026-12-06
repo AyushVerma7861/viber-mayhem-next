@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+import { HALF_DEPTH, HALF_WIDTH } from './simulation.ts';
+import { ballGeo, batchMeshes, bevel, box, latheGeo, mat, part, tubeGeo } from './scene-parts.ts';
+
+const floor = new THREE.MeshStandardMaterial({ color: '#754f48', roughness: .90 });
+const wallBase = mat('#3b2a36', 0, .81);
+const wallTiles = ['#764b50', '#714956', '#66414b', '#815452'].map(color => new THREE.MeshStandardMaterial({ color, roughness: .49 }));
+const walnut = new THREE.MeshStandardMaterial({ color: '#735043', roughness: .63 });
+const enamel = mat('#7b453b', 0, .40);
+const lip = mat('#805045', 0, .44);
+const brass = mat('#ae8056', 0, .34, .42);
+const black = mat('#211a21', 0, .84);
+const ember = new THREE.MeshStandardMaterial({ color: '#87523a', emissive: '#d5782b', emissiveIntensity: .24, roughness: .50 });
+const element = mat('#f6a443', .44, .50);
+const pastry = mat('#c9864e', 0, .56);
+const dough = mat('#e5b980', 0, .60);
+const stone = new THREE.MeshStandardMaterial({ color: '#d5b9a3', roughness: .56 });
+const apronEnamel = mat('#4c3e59', 0, .46);
+const apronInsert = mat('#675572', 0, .48);
+const opal = mat('#ecc58d', .24, .56);
+const sage = mat('#869485', 0, .44);
+
+type Surface = 'terracotta' | 'glaze' | 'walnut' | 'stone';
+
+// Low-resolution maps carry broad material detail at landscape phone scale.
+function paintSurface(surface: Surface): THREE.CanvasTexture {
+  const size = surface === 'terracotta' ? 256 : 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d')!;
+  const pixels = context.createImageData(size, size);
+  let seed = 14937563;
+  const tiles = [234, 219, 235, 215, 225, 242, 220, 232, 212, 235, 225, 240, 232, 215, 240, 225];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      const noise = (seed / 0xffffffff - .5) * 9;
+      const u = x / size;
+      const v = y / size;
+      let light;
+      switch (surface) {
+        case 'terracotta': {
+          const edge = Math.min(x % 64, 63 - x % 64, y % 64, 63 - y % 64);
+          const wear = 3 * Math.sin(u * 46 + Math.cos(v * 27)) + 4 * Math.sin(v * 34);
+          light = edge === 0 ? 115 : edge === 1 ? 159 : tiles[(y >> 6) * 4 + (x >> 6)] + wear;
+          break;
+        }
+        case 'glaze': {
+          const rim = Math.exp(-Math.pow((v - .10) / .065, 2));
+          light = 222 + rim * 20 + 8 * Math.sin(v * Math.PI) + 4 * Math.cos(u * 13 + v * 7);
+          break;
+        }
+        case 'walnut': {
+          const grain = v * 107 + Math.sin(u * 7.1 + v * 8.3) * .8;
+          light = 222 + 12 * Math.sin(grain) + 7 * Math.cos(grain * .31);
+          break;
+        }
+        case 'stone': {
+          const ribbon = Math.sin(u * 4.1 + v * 9 + Math.cos(u * 6) * .35);
+          light = 238 - 11 * Math.pow((1 + ribbon) * .5, 13) - (noise > 3.9 ? 12 : 0);
+          break;
+        }
+      }
+      const index = (y * size + x) * 4;
+      pixels.data[index] = pixels.data[index + 1] = pixels.data[index + 2] = light + noise;
+      pixels.data[index + 3] = 255;
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+function ovenWindow(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = '#231916';
+  context.fillRect(0, 0, 128, 64);
+  const light = context.createRadialGradient(64, 40, 2, 64, 37, 61);
+  light.addColorStop(0, '#ffd098');
+  light.addColorStop(.45, '#b56235');
+  light.addColorStop(1, '#34221d');
+  context.fillStyle = light;
+  context.fillRect(0, 0, 128, 64);
+  context.fillStyle = '#785033';
+  context.fillRect(2, 51, 124, 2);
+  context.fillStyle = '#433025';
+  context.fillRect(2, 54, 124, 1);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+function setSurfaceMaps(): void {
+  if (floor.map) return;
+  const clay = paintSurface('terracotta');
+  clay.wrapS = clay.wrapT = THREE.RepeatWrapping;
+  clay.repeat.set(12.5, 12.5);
+  floor.map = clay;
+  const glaze = paintSurface('glaze');
+  for (const tile of wallTiles) tile.map = glaze;
+  walnut.map = paintSurface('walnut');
+  stone.map = paintSurface('stone');
+  ember.map = ember.emissiveMap = ovenWindow();
+}
+
+function oven(set: THREE.Group, z: number): void {
+  const front = HALF_WIDTH + .88;
+  bevel(set, black, front + .90, -.85, z, 1.70, .28, 2.55);
+  bevel(set, enamel, front + .78, .198, z, 1.62, 1.78, 2.60);
+  bevel(set, lip, front + .76, 1.061, z, 1.68, .22, 2.67);
+  bevel(set, brass, front + .73, 1.192, z, 1.60, .092, 2.53);
+  bevel(set, walnut, front + .72, 1.246, z, 1.43, .084, 2.24);
+
+  for (const vent of [-.20, .02, .24]) {
+    bevel(set, black, front + .64 + vent, 1.294, z, .073, .022, 1.41);
+  }
+
+  const face = front - .03;
+  bevel(set, brass, face, .154, z, .144, 1.09, 2.28);
+  bevel(set, black, face - .084, .177, z, .054, .80, 2.04);
+  box(set, ember, face - .116, .216, z, .022, .62, 1.82);
+  box(set, black, face - .137, -.050, z, .034, .084, 1.85);
+  box(set, brass, face - .142, .009, z, .028, .034, 1.80);
+  box(set, element, face - .142, .484, z, .030, .036, 1.67);
+  for (const zz of [z - .59, z, z + .59]) {
+    part(set, latheGeo, pastry, face - .154, .098, zz, .14, .12, .191);
+    part(set, ballGeo, dough, face - .181, .163, zz, .095, .059, .149);
+  }
+  for (const side of [-1, 1]) {
+    bevel(set, black, face - .135, .718, z + side * .70, .16, .17, .15);
+    bevel(set, lip, face - .149, .255, z + side * 1.131, .078, .69, .104);
+  }
+  bevel(set, brass, face - .210, .718, z, .154, .087, 1.72);
+  for (const zz of [z - .71, z - .45, z - .19]) {
+    const dial = part(set, tubeGeo, brass, face - .075, .941, zz, .075, .060, .075);
+    dial.rotation.z = Math.PI / 2;
+    box(set, black, face - .111, .978, zz, .01, .038, .015);
+  }
+  bevel(set, black, face - .07, .941, z + .61, .081, .145, .37);
+  for (const offset of [-.045, .045]) box(set, opal, face - .117, .941, z + .61 + offset, .018, .047, .030);
+}
+
+function prepCounter(set: THREE.Group): void {
+  const front = HALF_WIDTH + .72;
+  bevel(set, black, front + .91, -.881, 0, 1.69, .22, 6.39);
+  bevel(set, apronEnamel, front + .88, -.164, 0, 1.78, 1.30, 6.46);
+  bevel(set, stone, front + .86, .554, 0, 1.93, .177, 6.57);
+  bevel(set, brass, front - .11, .474, 0, .025, .037, 6.34);
+  bevel(set, walnut, front - .101, .347, 0, .045, .095, 6.34);
+  for (const z of [-2.41, -.80, .80, 2.41]) {
+    bevel(set, walnut, front - .027, -.18, z, .073, 1.13, 1.48);
+    bevel(set, apronInsert, front - .074, -.19, z, .082, .99, 1.38);
+    bevel(set, brass, front - .137, .11, z, .08, .059, .43);
+    bevel(set, black, front - .124, -.468, z, .042, .041, 1.17);
+  }
+
+  bevel(set, walnut, front + .59, .690, .38, 1.09, .086, 1.43);
+  bevel(set, lip, front + .59, .735, .38, .96, .035, 1.30);
+  box(set, brass, front + .056, .733, .38, .024, .023, .40);
+  const pin = part(set, tubeGeo, pastry, front + .63, .837, .47, .095, .88, .095);
+  pin.rotation.x = Math.PI / 2;
+  const pinAxle = part(set, tubeGeo, walnut, front + .63, .837, .47, .042, 1.20, .042);
+  pinAxle.rotation.x = Math.PI / 2;
+  for (let i = 0; i < 4; i++) {
+    bevel(set, i === 3 ? dough : stone, front + .72, .689 + i * .062, 2.14, .98, .047, .79);
+  }
+  bevel(set, sage, front + 1.26, .701, -.66, .38, .151, .68);
+  box(set, stone, front + 1.27, .776, -.66, .33, .012, .369);
+  part(set, latheGeo, walnut, front + 1.01, .688, -1.03, .235, .088, .235);
+  part(set, ballGeo, dough, front + 1.01, .734, -1.03, .199, .071, .199);
+  for (const [z, color] of [[-2.30, sage], [-1.65, lip]] as const) {
+    part(set, latheGeo, color, front + .80, .785, z, .19, .29, .19);
+    part(set, latheGeo, brass, front + .80, .952, z, .20, .048, .20);
+    box(set, stone, front + .608, .798, z, .018, .11, .18);
+  }
+}
+
+function utensilRail(set: THREE.Group, x: number): void {
+  bevel(set, brass, x, 1.86, 0, .094, .090, 3.5);
+  for (const z of [-1.61, 1.61]) bevel(set, walnut, x + .081, 1.86, z, .22, .20, .20);
+  for (const [z, width] of [[-.63, .26], [0, .16], [.62, .21]]) {
+    const handle = part(set, tubeGeo, brass, x - .044, 1.64, z, .028, .32, .028);
+    handle.castShadow = false;
+    bevel(set, stone, x - .044, 1.416, z, .070, .203, width);
+  }
+}
+
+function pastryTunnel(set: THREE.Group, direction: number): void {
+  const z = direction * (HALF_DEPTH + 1.37);
+  for (const x of [-1.36, 1.36]) {
+    bevel(set, walnut, x, -.29, z, .46, 1.48, .83);
+    bevel(set, enamel, x, .85, z, .39, .86, .85);
+    bevel(set, brass, x, 1.274, z, .47, .086, .94);
+  }
+  bevel(set, enamel, 0, 1.56, z, 3.13, .49, .95);
+  bevel(set, lip, 0, 1.815, z, 3.24, .12, 1.01);
+  bevel(set, brass, 0, 1.321, z - direction * .45, 3.06, .065, .13);
+  bevel(set, black, 0, 1.57, z - direction * .489, 1.63, .215, .06);
+  for (const x of [-1.36, 1.36]) {
+    bevel(set, walnut, x, 1.885, z, .48, .04, .88);
+    box(set, brass, x, .27, z - direction * .440, .21, .06, .04);
+  }
+  for (const x of [-.43, 0, .43]) {
+    box(set, opal, x, 1.568, z - direction * .525, .17, .060, .026);
+  }
+}
+
+export function addBakerySet(scene: THREE.Scene): void {
+  setSurfaceMaps();
+  const staticSet = new THREE.Group();
+  const tiles = part(staticSet, new THREE.PlaneGeometry(1, 1), floor, 0, -1, 0, 110, 110, 1);
+  tiles.rotation.x = -Math.PI / 2;
+
+  const back = HALF_WIDTH + 2.86;
+  box(staticSet, wallBase, back, .62, 0, .28, 3.28, 15.7);
+  for (let row = 0; row < 4; row++) {
+    for (let i = 0; i < 14; i++) {
+      const z = (i - 6.5) * 1.07;
+      box(staticSet, wallTiles[(i * 3 + row * 7 + Math.floor(i / 4)) % wallTiles.length],
+        back - .174, .435 + row * .438, z, .042, .414, 1.044);
+    }
+  }
+  bevel(staticSet, walnut, back - .101, 2.275, 0, .39, .16, 15.82);
+  bevel(staticSet, brass, back - .306, 2.154, 0, .038, .035, 15.70);
+  bevel(staticSet, walnut, back - .235, .216, 0, .17, .088, 15.70);
+  for (const z of [-4.78, 4.78]) {
+    bevel(staticSet, black, back - .315, 1.642, z, .373, .29, 1.74);
+    bevel(staticSet, brass, back - .540, 1.621, z, .128, .166, 1.59);
+    bevel(staticSet, opal, back - .615, 1.620, z, .066, .103, 1.38);
+    oven(staticSet, z);
+  }
+  prepCounter(staticSet);
+  utensilRail(staticSet, back - .285);
+  for (const direction of [-1, 1]) pastryTunnel(staticSet, direction);
+  batchMeshes(staticSet, scene, [floor]);
+  tiles.geometry.dispose();
+}
+

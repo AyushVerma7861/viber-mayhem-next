@@ -1,0 +1,733 @@
+import * as THREE from 'three';
+import {
+  BELT_TOP_Y, CRATE_DEPTH, CRATE_HEIGHT, CRATE_WIDTH, FLOOR_Y, HALF_DEPTH, HALF_WIDTH,
+  HIT_STUN_TICKS, HZ, PIE_REFILL_TICKS, RAIL_HALF_WIDTH, STEP, TEAMS,
+  LAUNCH_Y, MOVE_SPEED, SHOT_RADIUS,
+} from './simulation.ts';
+import type { ConveyorCrate, PieEvent, PieMatch, Team, Vec } from './simulation.ts';
+import type { TeamCamera } from './team-camera.ts';
+import { VIBERS } from './vibers.ts';
+import { makeViber } from './viber-model.ts';
+import { addBakerySet } from './bakery-set.ts';
+import { ceramicGlaze, softContact, whippedCreamStamp } from './finish-textures.ts';
+import { PieSpray } from './pie-spray.ts';
+import { ballGeo, batchMeshes, bevel, box, boxGeo, latheGeo, mat, part, ring, tubeGeo } from './scene-parts.ts';
+
+// Warm, Delicious Bakery Color Palette
+const creamMat = mat('#fffbee', 0.05, 0.35); // Rich white whipped cream
+const crustMat = mat('#e49a51', .035, .52);
+const toastedRim = mat('#b76937', .018, .53);
+const sugarMat = mat('#fff0ca', .025, .48);
+const steamMat = new THREE.MeshBasicMaterial({ color: '#fff0df', transparent: true, opacity: .32, depthWrite: false });
+const panMat = mat('#a55b41', 0.02, 0.40, 0.25); // Copper pie tin
+const jamMats = [mat('#ff9e42', 0.08, 0.38), mat('#bf82f4', 0.12, 0.40)]; // Apricot & Blackberry
+const cherryMat = mat('#e8254b', 0.15, 0.35); // Glossy red glazed cherry
+const woodDark = mat('#462922', 0, 0.70); // Polished walnut counters & borders
+const woodLight = mat('#b1845b', 0, .66);
+const ironMat = mat('#352e39', 0, 0.55, 0.35); // Cast iron frame & brackets
+const brassMat = mat('#e0a552', 0.08, 0.30, 0.55); // Brushed brass rollers & trims
+const goldGlow = mat('#ffc666', 0.75, 0.30); // Warm glowing indicators
+const trayWell = mat('#51414a', 0, .64);
+const trayInlay = mat('#30242d', 0, .59);
+const trayRim = mat('#70534a', 0, .61);
+const readyLight = [mat('#ffc374', .32, .43), mat('#e0b6ff', .32, .43)];
+const beltRubberMat = mat('#312d38', 0, 0.85); // Moving conveyor tread
+const rollerMat = mat('#d9a25b', 0.05, 0.32, 0.60); // Spinning brass rollers
+
+// Cheerful Checkered Bakery Tiles
+const tileA = mat('#f0e6d6', 0, .62);
+
+const tileTeamA = mat('#eac8a8', 0, .63);
+const tileTeamB = mat('#dbc4e7', 0, .63);
+const teamTrim = [mat('#cd7950', 0, .50), mat('#805884', 0, .50)];
+
+const aimDistances = [1.25, 2.05, 2.85, 3.65, 4.45, 5.25];
+const VIBER_SCALE_Y = 1.20;
+const BELT_TREAD_SPACING = 0.5;
+const BELT_TREAD_COUNT = Math.ceil((HALF_DEPTH * 2 + 1.45) / BELT_TREAD_SPACING);
+const flightMaterials = [mat('#ffd78a', 0.46, 0.48), mat('#e5bdff', 0.46, 0.48)];
+
+// Create a high-detail 3D pie with fluffy cream swirl and cherry
+function newPie(flavor?: Team): THREE.Group {
+  const model = new THREE.Group();
+  const pie = new THREE.Group();
+  const toppingMat = flavor === undefined ? cherryMat : jamMats[flavor];
+
+  // Pie Tin
+  part(model, latheGeo, panMat, 0, 0.015, 0, 0.38, 0.07, 0.38);
+  // Baked Crust Body
+  part(model, latheGeo, toastedRim, 0, .067, 0, .352, .072, .352);
+  part(model, latheGeo, crustMat, 0, .102, 0, .351, .077, .351);
+  // Crimped Crust Rim (12 crimps)
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    part(model, ballGeo, crustMat, Math.cos(angle) * 0.32, 0.14, Math.sin(angle) * 0.32, 0.065, 0.05, 0.065);
+  }
+  // Whipped Cream Swirl Mound
+  part(model, ballGeo, creamMat, 0, 0.16, 0, 0.30, 0.12, 0.30);
+  for (const [x, y, z, r] of [
+    [0, 0.22, 0, 0.14],
+    [-0.08, 0.25, -0.02, 0.09],
+    [0.03, 0.30, -0.04, 0.08],
+    [0.04, 0.35, -0.05, 0.06],
+  ]) {
+    part(model, ballGeo, creamMat, x, y, z, r, r * 0.75, r);
+  }
+  for (const [x, z] of [[-.17, .11], [.14, .11], [.09, -.17], [-.13, -.12]]) {
+    part(model, ballGeo, sugarMat, x, .232, z, .025, .018, .025);
+  }
+  // Glazed cherry or team jam pearl
+  part(model, ballGeo, toppingMat, 0.05, 0.385, -0.05, 0.045, 0.045, 0.045);
+
+  batchMeshes(model, pie);
+  return pie;
+}
+
+// 3D Bakery Crate with moving baked goods
+function createCrateMesh(spec: ConveyorCrate): THREE.Group {
+  const crate = new THREE.Group();
+  const { w, d, h, foodType } = spec;
+
+  // Outer slatted wooden crate box
+  bevel(crate, woodLight, 0, h * 0.5, 0, w, h * 0.95, d);
+  // Corner iron brackets
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      box(crate, ironMat, (sx * (w - 0.06)) / 2, h * 0.5, (sz * (d - 0.06)) / 2, 0.08, h * 0.96, 0.08);
+      bevel(crate, brassMat, (sx * (w - 0.06)) / 2, h * 0.85, (sz * (d - 0.06)) / 2, 0.09, 0.14, 0.09);
+    }
+  }
+  // Metal side handles
+  for (const sx of [-1, 1]) {
+    bevel(crate, ironMat, (sx * w) / 2, h * 0.65, 0, 0.04, 0.12, 0.38);
+  }
+
+  // Baked Goods sitting inside the crate
+  const goods = new THREE.Group();
+  if (foodType === 0) {
+    // Golden Croissants
+    for (const [x, z, rot] of [
+      [-0.18, -0.4, 0.3], [0.18, -0.2, -0.4],
+      [-0.15, 0.2, 0.5], [0.16, 0.45, -0.2],
+    ]) {
+      const c = part(goods, latheGeo, crustMat, x, h * 0.98, z, 0.22, 0.08, 0.14);
+      c.rotation.y = rot;
+    }
+  } else if (foodType === 1) {
+    // French Baguettes
+    for (const [x, rot] of [[-0.2, 0.15], [0, -0.1], [0.2, 0.2]]) {
+      const b = part(goods, tubeGeo, crustMat, x, h * 1.02, 0, 0.11, d * 0.75, 0.11);
+      b.rotation.x = Math.PI / 2;
+      b.rotation.z = rot;
+    }
+  } else if (foodType === 2) {
+    // Frosted Pink Cupcakes
+    for (let row = -1; row <= 1; row++) {
+      for (let col = -1; col <= 1; col += 2) {
+        part(goods, tubeGeo, crustMat, col * 0.2, h * 0.95, row * 0.45, 0.13, 0.12, 0.13);
+        part(goods, ballGeo, mat('#ff8fa3', 0.1, 0.4), col * 0.2, h * 1.05, row * 0.45, 0.12, 0.10, 0.12);
+      }
+    }
+  } else {
+    // Sourdough Bread Boules
+    for (const [x, z] of [[-0.18, -0.35], [0.18, -0.3], [-0.15, 0.35], [0.18, 0.32]]) {
+      part(goods, ballGeo, mat('#df934e', 0, 0.65), x, h * 0.98, z, 0.20, 0.14, 0.20);
+    }
+  }
+  crate.add(goods);
+  const mesh = new THREE.Group();
+  batchMeshes(crate, mesh);
+  return mesh;
+}
+
+export class BakeryView {
+  private readonly scene = new THREE.Scene();
+  private readonly camera: THREE.OrthographicCamera;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly spray = new PieSpray(this.scene);
+  private readonly splatTex = whippedCreamStamp();
+  private readonly contact = new THREE.MeshBasicMaterial({
+    map: softContact(), transparent: true, opacity: .56, depthWrite: false,
+  });
+  private readonly splatMat = new THREE.MeshBasicMaterial({
+    map: this.splatTex, transparent: true, depthWrite: false, opacity: 0.95, side: THREE.DoubleSide,
+  });
+
+  private readonly splatPlane = new THREE.PlaneGeometry(1, 1);
+  private readonly glaze = ceramicGlaze();
+
+  // Actors & Rig Visuals
+  private readonly rigs: {
+    root: THREE.Group; turn: THREE.Group; torso: THREE.Group;
+    boots: THREE.Object3D[]; arms: THREE.Object3D[]; shadow: THREE.Mesh; halo: THREE.Mesh;
+    labelHeight: number; handPie: THREE.Group; faceCream: THREE.Group;
+    gait: number; pace: number; pickupTick: number;
+  }[] = [];
+
+  // 8 Wall-mounted Pie Plates (4 Left, 4 Right)
+  private readonly piePlates: {
+    pie: THREE.Group; arc: THREE.Mesh; steam: THREE.Group; ready: THREE.Mesh;
+  }[] = [];
+
+  // Center Conveyor Belts & Moving Crates
+  private readonly conveyorBelts: THREE.InstancedMesh[] = [];
+  private readonly crateMeshes: {
+    mesh: THREE.Group; crateId: number; stamp: THREE.Mesh; rimStamp: THREE.Mesh; stampTick: number; z: number;
+  }[] = [];
+
+  // Projectiles & Guide Arc
+  private readonly guideDots: THREE.Mesh[] = [];
+  private readonly piePool: { mesh: THREE.Group; pie: THREE.Group; streaks: THREE.Mesh[]; id: number }[] = [];
+  private crateBursts = 0;
+  private readonly splatDecals: { mesh: THREE.Mesh; born: number }[] = [];
+
+  private lastRenderTime = 0;
+  private readonly cameraLook = new THREE.Vector3(0, 0.88, 0);
+  private readonly deckCorners: THREE.Vector3[] = [];
+  private readonly framePoints: THREE.Vector3[] = [];
+
+  constructor(private readonly canvas: HTMLCanvasElement, match: PieMatch, private readonly angle: TeamCamera) {
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.07;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    this.scene.background = new THREE.Color('#35282e');
+    const pitch = this.angle.pitch * Math.PI / 180;
+    const yaw = this.angle.yaw * Math.PI / 180;
+    const lateral = 32 * Math.cos(pitch);
+    this.camera.position.set(-lateral * Math.cos(yaw), this.cameraLook.y + 32 * Math.sin(pitch), lateral * Math.sin(yaw));
+    this.camera.lookAt(this.cameraLook);
+    this.camera.updateMatrixWorld();
+
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        this.deckCorners.push(new THREE.Vector3(sx * (HALF_WIDTH + .42), FLOOR_Y, sz * (HALF_DEPTH + .42)));
+        this.framePoints.push(new THREE.Vector3(sx * (HALF_WIDTH - .52), 2.20, sz * (HALF_DEPTH - .52)));
+      }
+    }
+    this.framePoints.push(...this.deckCorners);
+
+    for (const tile of [tileA, tileTeamA, tileTeamB]) {
+      tile.map = this.glaze;
+    }
+    this.setupLighting();
+    addBakerySet(this.scene);
+    this.setupArenaEnvironment();
+    this.setupCenterConveyors(match);
+    this.setupWallPieCounters(match);
+    this.setupCharacters(match);
+    this.setupGuideTrajectory();
+
+    this.resize();
+    window.addEventListener('resize', this.onResize);
+  }
+
+  private setupLighting(): void {
+    // Warm Golden Bakery Lighting
+    const ambient = new THREE.AmbientLight('#fcf0e5', .56);
+    this.scene.add(ambient);
+
+    const sun = new THREE.DirectionalLight('#fff1dc', 2.12);
+    sun.position.set(-7, 24, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.width = 1024;
+    sun.shadow.mapSize.height = 1024;
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 45;
+    sun.shadow.camera.left = -12;
+    sun.shadow.camera.right = 12;
+    sun.shadow.camera.top = 12;
+    sun.shadow.camera.bottom = -12;
+    sun.shadow.normalBias = .018;
+    sun.shadow.bias = -0.0004;
+    this.scene.add(sun);
+
+    const hemi = new THREE.HemisphereLight('#fff2df', '#b194ac', .96);
+    const fill = new THREE.DirectionalLight('#d7e2ff', .38);
+    fill.position.set(5, 5, -8);
+    this.scene.add(hemi, fill);
+
+    // Warm accent point lights on outer pie counters
+    for (const sx of [-HALF_WIDTH, HALF_WIDTH]) {
+      const warmLight = new THREE.PointLight('#ffaa44', 1.2, 8);
+      warmLight.position.set(sx, 2.5, 0);
+      this.scene.add(warmLight);
+    }
+  }
+
+  private setupArenaEnvironment(): void {
+    const arena = new THREE.Group();
+    const w = HALF_WIDTH * 2;
+    const d = HALF_DEPTH * 2;
+
+    // The deck keeps its low edges so the racks stay visible from the team camera.
+    bevel(arena, mat('#3b2330'), 0, -.55, 0, w + 1.12, .82, d + 1.12);
+    bevel(arena, woodDark, 0, -.23, 0, w + .96, .4, d + .96);
+
+    const cols = 14;
+    const rows = 12;
+    const cellW = w / cols;
+    const cellD = d / rows;
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        const x = (c - cols / 2 + .5) * cellW;
+        const z = (r - rows / 2 + .5) * cellD;
+        const alternate = (c + r) % 2 === 0;
+        const color = x < 0 ? (alternate ? tileTeamA : tileA) : (alternate ? tileTeamB : tileA);
+        box(arena, color, x, .005, z, cellW - .025, .07, cellD - .025);
+      }
+    }
+
+    for (const [team, sx] of [-1, 1].entries()) {
+      const edgeX = sx * (HALF_WIDTH + .23);
+      bevel(arena, teamTrim[team], edgeX, .075, 0, .42, .23, d + .56);
+      bevel(arena, brassMat, sx * (HALF_WIDTH + .06), .155, 0, .07, .045, d + .62);
+      bevel(arena, teamTrim[team], sx * (HALF_WIDTH + .57), -.57, 0, .055, .14, d + .93);
+      for (const z of [-5.7, -3.4, 0, 3.4, 5.7]) {
+        const fastener = part(arena, tubeGeo, brassMat, sx * (HALF_WIDTH + .576), -.52, z, .073, .045, .073);
+        fastener.rotation.z = Math.PI / 2;
+      }
+    }
+    for (const sz of [-1, 1]) {
+      const z = sz * (HALF_DEPTH + .20);
+      for (const [team, sx] of [-1, 1].entries()) {
+        const length = HALF_WIDTH - RAIL_HALF_WIDTH;
+        bevel(arena, teamTrim[team], sx * (HALF_WIDTH + RAIL_HALF_WIDTH) / 2, .07, z, length, .23, .42);
+        bevel(arena, brassMat, sx * (HALF_WIDTH + RAIL_HALF_WIDTH) / 2, .184, z, length, .035, .06);
+      }
+      // Heavy docking blocks frame the belts without hiding the opening.
+      for (const sx of [-1, 1]) {
+        bevel(arena, ironMat, sx * 1.26, .24, sz * (HALF_DEPTH + .36), .35, .57, .67);
+        bevel(arena, brassMat, sx * 1.26, .54, sz * (HALF_DEPTH + .36), .40, .075, .70);
+        bevel(arena, goldGlow, sx * 1.26, .584, sz * (HALF_DEPTH + .36), .17, .029, .28);
+      }
+    }
+
+    batchMeshes(arena, this.scene, [tileA, tileTeamA, tileTeamB]);
+  }
+
+  private setupCenterConveyors(match: PieMatch): void {
+    const center = new THREE.Group();
+    const d = HALF_DEPTH * 2;
+
+    // Tread motion uses the same offset as the moving cover.
+    bevel(center, ironMat, 0, .14, 0, RAIL_HALF_WIDTH * 2 + .20, .30, d + 1.55);
+    for (const x of [-RAIL_HALF_WIDTH, 0, RAIL_HALF_WIDTH]) {
+      bevel(center, brassMat, x, .34, 0, .08, .13, d + 1.45);
+    }
+    for (const [lane, x] of [-.56, .56].entries()) {
+      box(center, beltRubberMat, x, .3, 0, 1.04, .08, d + 1.43);
+      const treads = new THREE.InstancedMesh(boxGeo, rollerMat, BELT_TREAD_COUNT);
+      treads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      treads.receiveShadow = true;
+      treads.frustumCulled = false;
+      treads.position.x = x;
+      this.scene.add(treads);
+      this.conveyorBelts[lane] = treads;
+      for (const sz of [-1, 1]) {
+        const roller = part(center, tubeGeo, brassMat, x, .30, sz * (HALF_DEPTH + .71), .12, 1.01, .12);
+        roller.rotation.z = Math.PI / 2;
+      }
+    }
+    batchMeshes(center, this.scene);
+
+    for (const crate of match.crates) {
+      const mesh = createCrateMesh(crate);
+      mesh.position.set(crate.x, BELT_TOP_Y, crate.z);
+      const stamp = new THREE.Mesh(this.splatPlane, this.splatMat);
+      stamp.scale.set(.63, .54, 1);
+      stamp.visible = false;
+      const rimStamp = new THREE.Mesh(this.splatPlane, this.splatMat);
+      rimStamp.rotation.x = -Math.PI / 2;
+      rimStamp.scale.set(.48, .63, 1);
+      rimStamp.visible = false;
+      mesh.add(stamp, rimStamp);
+      this.scene.add(mesh);
+      this.crateMeshes.push({ mesh, crateId: crate.id, stamp, rimStamp, stampTick: -HZ, z: crate.z });
+    }
+  }
+
+  private setupWallPieCounters(match: PieMatch): void {
+    const counters = new THREE.Group();
+    for (const oven of match.ovens) {
+      const { x, z } = oven.pos;
+      const outward = Math.sign(x);
+      bevel(counters, teamTrim[oven.team], x + outward * .38, .143, z, .99, .28, 1.44);
+      bevel(counters, woodDark, x + outward * .24, .291, z, 1.23, .10, 1.36);
+      bevel(counters, brassMat, x + outward * .24, .320, z, 1.16, .052, 1.27);
+      bevel(counters, trayInlay, x + outward * .24, .354, z, 1.14, .049, 1.23);
+      part(counters, latheGeo, trayRim, x, .389, z, .51, .055, .51);
+      part(counters, latheGeo, trayWell, x, .420, z, .42, .028, .42);
+
+      const root = new THREE.Group();
+      root.position.set(x, .424, z);
+      const arc = ring(TEAMS[oven.team].color, .497, .071);
+      arc.geometry.rotateY(Math.PI / 2 - outward * Math.PI / 2);
+      arc.position.y = .009;
+      root.add(arc);
+      const ready = bevel(root, readyLight[oven.team], -outward * .389, -.143, 0, .062, .078, .48);
+      const steam = new THREE.Group();
+      for (let s = 0; s < 3; s++) {
+        const puff = part(steam, ballGeo, steamMat, (s - 1) * .105, .38 + s * .10, 0, .045, .065, .045);
+        puff.castShadow = false;
+      }
+      root.add(steam);
+      const pie = newPie(oven.team);
+      root.add(pie);
+      this.scene.add(root);
+      this.piePlates.push({ pie, arc, steam, ready });
+    }
+    batchMeshes(counters, this.scene);
+  }
+
+  private setupCharacters(match: PieMatch): void {
+    for (const [i, player] of match.players.entries()) {
+      const viber = VIBERS[i % VIBERS.length];
+      const rig = makeViber(viber, player.team);
+
+      const handPie = newPie(player.team);
+      handPie.scale.setScalar(1.10);
+      handPie.visible = false;
+      rig.torso.add(handPie);
+
+      const faceCream = new THREE.Group();
+      const face = new THREE.Mesh(this.splatPlane, this.splatMat);
+      face.scale.set(.82, .72, 1);
+      face.position.set(.02, .758, .538);
+      faceCream.add(face);
+      for (const side of [-1, 1]) {
+        const cheek = new THREE.Mesh(this.splatPlane, this.splatMat);
+        cheek.scale.set(.72, side < 0 ? .60 : .50, 1);
+        cheek.position.set(side * .436, .78, .092);
+        cheek.rotation.y = side * Math.PI / 2;
+        faceCream.add(cheek);
+      }
+      const rim = new THREE.Mesh(this.splatPlane, this.splatMat);
+      rim.scale.set(.47, .44, 1);
+      rim.position.set(-.225, .811, -.365);
+      rim.rotation.y = Math.PI;
+      faceCream.add(rim);
+      faceCream.visible = false;
+      rig.torso.add(faceCream);
+
+      // Position rig
+      rig.root.position.set(player.pos.x, FLOOR_Y, player.pos.z);
+      rig.turn.scale.set(1.09, VIBER_SCALE_Y, 1.09);
+      rig.turn.rotation.y = player.team === 0 ? Math.PI / 2 : -Math.PI / 2;
+
+      this.scene.add(rig.root);
+      rig.shadow.geometry = this.splatPlane;
+      rig.shadow.material = this.contact;
+      rig.shadow.scale.set(1.44, 1.14, 1);
+      this.rigs.push({ ...rig, handPie, faceCream, gait: i * 1.57, pace: 0, pickupTick: -HZ });
+    }
+  }
+
+  private setupGuideTrajectory(): void {
+    const color = new THREE.MeshBasicMaterial({ color: '#a74b26' });
+    for (const distance of aimDistances) {
+      const radius = distance < 4 ? .088 : .072;
+      const dot = new THREE.Mesh(ballGeo, color);
+      dot.scale.setScalar(radius);
+      dot.visible = false;
+      this.scene.add(dot);
+      this.guideDots.push(dot);
+    }
+  }
+
+  private onResize = (): void => {
+    this.resize();
+  };
+
+  private resize(): void {
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    if (width === 0 || height === 0) return;
+    const aspect = width / height;
+    const bounds = new THREE.Box3().setFromPoints(this.framePoints.map(point =>
+      point.clone().applyMatrix4(this.camera.matrixWorldInverse)));
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    const halfHeight = Math.max(size.y / (2 * .85), size.x / (2 * aspect * .94));
+    this.camera.left = center.x - halfHeight * aspect;
+    this.camera.right = center.x + halfHeight * aspect;
+    this.camera.top = center.y + halfHeight * 1.05;
+    this.camera.bottom = center.y - halfHeight * .95;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height, false);
+  }
+
+  reset(): void {
+    for (const decal of this.splatDecals) this.scene.remove(decal.mesh);
+    this.splatDecals.length = 0;
+    this.spray.clear();
+    this.rigs.forEach((rig, index) => {
+      rig.pace = 0;
+      rig.gait = index * 1.57;
+      rig.pickupTick = -HZ;
+      rig.handPie.visible = false;
+      rig.faceCream.visible = false;
+    });
+    for (const dot of this.guideDots) dot.visible = false;
+    for (const crate of this.crateMeshes) {
+      crate.stamp.visible = false;
+      crate.rimStamp.visible = false;
+      crate.stampTick = -HZ;
+    }
+    for (const visual of this.piePool) {
+      visual.mesh.visible = false;
+      visual.id = -1;
+    }
+    this.crateBursts = 0;
+  }
+
+  impact(event: PieEvent, tick: number, struck?: Vec): void {
+    if (event.type !== 'splat' && event.type !== 'miss' && event.type !== 'crate-hit') return;
+
+    const onCrate = event.type === 'crate-hit';
+    const atFloor = event.type === 'miss';
+    const y = atFloor ? FLOOR_Y + .01 : onCrate ? event.y : 1.35;
+    if (onCrate) {
+      const hit = this.crateMeshes.find(crate => crate.crateId === event.crateId);
+      if (hit) {
+        const { x, z } = event.pos;
+        const dx = x - event.center.x;
+        const dz = z - event.center.z;
+        const wideFace = Math.abs(dx) / (CRATE_WIDTH / 2 + SHOT_RADIUS) >= Math.abs(dz) / (CRATE_DEPTH / 2 + SHOT_RADIUS);
+        hit.stamp.position.set(
+          wideFace ? Math.sign(dx) * (CRATE_WIDTH / 2 + .008) : THREE.MathUtils.clamp(dx, -.21, .21),
+          CRATE_HEIGHT * .64,
+          wideFace ? THREE.MathUtils.clamp(dz, -.42, .42) : Math.sign(dz) * (CRATE_DEPTH / 2 + .008),
+        );
+        hit.stamp.rotation.y = wideFace ? Math.PI / 2 : 0;
+        hit.rimStamp.position.set(THREE.MathUtils.clamp(dx, -.34, .34), CRATE_HEIGHT * 1.015, THREE.MathUtils.clamp(dz, -.56, .56));
+        hit.stampTick = tick;
+        this.crateBursts++;
+      }
+    } else {
+      const spot = new THREE.Mesh(this.splatPlane, this.splatMat);
+      spot.rotation.x = -Math.PI / 2;
+      spot.rotation.z = (tick * 2.39997) % (Math.PI * 2);
+      spot.scale.setScalar(atFloor ? .56 : 1.07);
+      spot.position.set(event.pos.x, FLOOR_Y + .013, event.pos.z);
+      this.scene.add(spot);
+      this.splatDecals.push({ mesh: spot, born: tick });
+      if (this.splatDecals.length > 18) this.scene.remove(this.splatDecals.shift()!.mesh);
+    }
+
+    const spread = onCrate ? Math.atan2(event.pos.z - event.center.z, event.pos.x - event.center.x) : 0;
+    this.spray.add(struck ?? event.pos, y, tick, onCrate ? 'crate' : atFloor ? 'floor' : 'face', spread);
+  }
+
+  impactState(): { crateBursts: number; puffs: number; markedCrates: number } {
+    return {
+      crateBursts: this.crateBursts, puffs: this.spray.size,
+      markedCrates: this.crateMeshes.filter(crate => crate.stamp.visible).length,
+    };
+  }
+
+  aimOrigin(position: Vec): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const projected = new THREE.Vector3(position.x, LAUNCH_Y, position.z).project(this.camera);
+    return {
+      x: rect.left + (projected.x + 1) * rect.width / 2,
+      y: rect.top + (1 - projected.y) * rect.height / 2,
+    };
+  }
+
+  project(id: number, label: HTMLElement): void {
+    const rig = this.rigs[id];
+    if (!rig) return;
+    const v = new THREE.Vector3(rig.root.position.x, rig.labelHeight * VIBER_SCALE_Y + .05, rig.root.position.z);
+    v.project(this.camera);
+    const x = (v.x * 0.5 + 0.5) * this.canvas.clientWidth;
+    const y = (-v.y * 0.5 + 0.5) * this.canvas.clientHeight;
+    label.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+  }
+
+  framing() {
+    return {
+      ...this.angle,
+      position: this.camera.position.toArray(),
+      corners: this.deckCorners.map(corner => {
+        const projected = corner.clone().project(this.camera);
+        return { x: (projected.x + 1) / 2, y: (1 - projected.y) / 2 };
+      }),
+      target: this.cameraLook.toArray(),
+    };
+  }
+
+  render(match: PieMatch, now: number, interpolation: number, isPaused: boolean): void {
+    const dt = this.lastRenderTime ? Math.min(0.1, (now - this.lastRenderTime) / 1000) : STEP;
+    this.lastRenderTime = now;
+    const clock = match.phase === 'lobby' ? now * .001 : (match.tick + interpolation) * STEP;
+
+    const tread = new THREE.Matrix4();
+    const beltEnd = HALF_DEPTH + .71;
+    for (const [lane, belt] of this.conveyorBelts.entries()) {
+      const scroll = ((lane === 0 ? -1 : 1) * match.conveyorOffset) % BELT_TREAD_SPACING;
+      for (let i = 0; i < BELT_TREAD_COUNT; i++) {
+        const z = -beltEnd + i * BELT_TREAD_SPACING + scroll;
+        const scale = Math.abs(z) <= beltEnd ? 1 : 0;
+        tread.makeScale(.99 * scale, .024 * scale, .042 * scale).setPosition(0, BELT_TOP_Y, z);
+        belt.setMatrixAt(i, tread);
+      }
+      belt.instanceMatrix.needsUpdate = true;
+    }
+
+    for (const crate of match.crates) {
+      const visual = this.crateMeshes[crate.id];
+      if (Math.abs(visual.z - crate.z) > 2) visual.stampTick = -HZ;
+      visual.z = crate.z;
+      visual.mesh.position.set(crate.x, BELT_TOP_Y, crate.z);
+      visual.stamp.visible = match.tick - visual.stampTick < 52;
+      visual.rimStamp.visible = visual.stamp.visible;
+    }
+
+    // 2. Update Wall Pie Plates (Steaming pies & bake refill rings)
+    for (const [i, plate] of this.piePlates.entries()) {
+      const oven = match.ovens[i];
+      const isAvailable = match.phase === 'lobby' || match.phase === 'ready' || match.tick >= oven.refillAt;
+
+      const progress = isAvailable ? 1 : 1 - (oven.refillAt - match.tick) / PIE_REFILL_TICKS;
+      const arcIndices = plate.arc.geometry.index!.count;
+      plate.arc.geometry.setDrawRange(0, 6 * Math.floor(progress * arcIndices / 6));
+      (plate.arc.material as THREE.MeshBasicMaterial).opacity = isAvailable ? .98 : .91;
+      plate.ready.material = isAvailable ? readyLight[oven.team] : trayWell;
+      plate.pie.visible = isAvailable;
+      plate.steam.visible = isAvailable;
+      plate.pie.position.y = .026 + Math.sin(clock * 4 + i) * .011;
+      for (const [j, wisp] of plate.steam.children.entries()) {
+        const rise = (clock * .71 + i * .18 + j / 3) % 1;
+        const taper = .025 + Math.sin(rise * Math.PI) * .048;
+        wisp.position.set((j - 1) * .075 + Math.sin(rise * Math.PI * 2) * .059, .36 + rise * .28, .015 * j);
+        wisp.scale.set(taper, taper * 1.40, taper);
+      }
+    }
+
+    // 3. Update Character Rigs & Dynamic Animations
+    for (const [i, player] of match.players.entries()) {
+      const rig = this.rigs[i];
+      if (!rig) continue;
+
+      // Position interpolation
+      const posX = THREE.MathUtils.lerp(player.prev.x, player.pos.x, interpolation);
+      const posZ = THREE.MathUtils.lerp(player.prev.z, player.pos.z, interpolation);
+      rig.root.position.set(posX, FLOOR_Y, posZ);
+
+      // Facing Rotation
+      const targetAngle = Math.atan2(player.facing.x, player.facing.z);
+      const diff = Math.atan2(Math.sin(targetAngle - rig.turn.rotation.y), Math.cos(targetAngle - rig.turn.rotation.y));
+      if (!isPaused) rig.turn.rotation.y += diff * Math.min(1, (player.id === 0 ? 42 : 24) * dt);
+
+      const speed = Math.hypot(player.velocity.x, player.velocity.z);
+      const isStunned = match.tick < player.stunnedUntil;
+      const motionTime = isPaused ? 0 : dt;
+      const speedFraction = Math.min(1, speed / MOVE_SPEED);
+      rig.pace = THREE.MathUtils.damp(rig.pace, isStunned ? 0 : speedFraction, 17, motionTime);
+      rig.gait += rig.pace * 17.9 * motionTime;
+      const forward = Math.sin(rig.gait);
+      const stride = forward * rig.pace;
+      const hop = Math.abs(forward) * rig.pace;
+      const breath = Math.sin(clock * 3.4 + i) * (1 - rig.pace) * .016;
+      const sinceThrow = (match.tick - player.throwAt + interpolation) * STEP;
+      const followThrough = sinceThrow < .31 ? (1 - THREE.MathUtils.smoothstep(sinceThrow, .055, .31)) : 0;
+      const sinceHit = (match.tick - player.hitAt + interpolation) * STEP;
+      const hitSnap = isStunned ? Math.exp(-sinceHit * 10) : 0;
+      const stumble = isStunned ? Math.sin(sinceHit * 21) * Math.exp(-sinceHit * 3.5) : 0;
+      const runTilt = .23 * rig.pace;
+
+      rig.torso.position.y = .34 + breath + hop * .055 - .115 * hitSnap;
+      rig.torso.rotation.set(
+        isStunned ? -.185 - hitSnap * .67 + stumble * .22 : runTilt + .33 * followThrough,
+        isStunned ? stumble * .18 : .055 * stride - .23 * followThrough,
+        isStunned ? -.20 * hitSnap + stumble * .47 : .075 * stride - .12 * followThrough,
+      );
+      for (const [side, boot] of rig.boots.entries()) {
+        const foot = stride * (side ? -1 : 1);
+        boot.position.y = .126 + Math.max(0, foot) * .082;
+        boot.position.z = .055 + foot * .075;
+        boot.rotation.x = foot * .58;
+      }
+      rig.shadow.scale.set(1.44 + hop * .09, 1.14 + hop * .065, 1);
+
+      if (player.loaded && !rig.handPie.visible) rig.pickupTick = match.tick;
+      rig.handPie.visible = player.loaded;
+      rig.faceCream.visible = isStunned;
+      if (isStunned) {
+        rig.arms[0].rotation.set(-.17 - hitSnap * 1.31 + stumble * .19, -.20 * hitSnap, -.29 - .47 * hitSnap);
+        rig.arms[1].rotation.set(-.23 - hitSnap * .91 - stumble * .17, .17 * hitSnap, .34 + .49 * hitSnap);
+      } else if (player.loaded) {
+        const timeHeld = (match.tick - rig.pickupTick + interpolation) * STEP;
+        const lift = THREE.MathUtils.smoothstep(timeHeld, 0, .135);
+        const carryingArm = rig.arms[0];
+        carryingArm.rotation.set(-.91 - lift * .22 - stride * .07, -.08, -.62 - hop * .065);
+        rig.arms[1].rotation.set(stride * .42, 0, .14);
+        rig.handPie.position.set(-.093, -.251, .040).applyQuaternion(carryingArm.quaternion).add(carryingArm.position);
+        rig.handPie.position.y += .058;
+        rig.handPie.scale.setScalar(1.04 + .06 * lift);
+        rig.handPie.rotation.set(.07 * stride - runTilt * .66, 0, .055 * stride);
+      } else {
+        rig.arms[0].rotation.set(-stride * .72 - 1.78 * followThrough, .21 * followThrough, -.10 - .36 * followThrough);
+        rig.arms[1].rotation.set(stride * .72 + .68 * followThrough, 0, .09 + .26 * followThrough);
+      }
+    }
+
+    while (this.piePool.length < match.shots.length) {
+      const mesh = new THREE.Group();
+      const pie = newPie();
+      pie.position.y = -.12;
+      pie.scale.setScalar(.99);
+      mesh.add(pie);
+      const streaks = Array.from({ length: 3 }, (_, i) => {
+        const streak = part(mesh, ballGeo, flightMaterials[0], (i - 1) * .17, .035 - i * .04,
+          -.62 - i * .34, .075 - .013 * i, .040 - .006 * i, .32 - i * .040);
+        streak.castShadow = false;
+        return streak;
+      });
+      this.scene.add(mesh);
+      this.piePool.push({ mesh, pie, streaks, id: -1 });
+    }
+    for (const [i, visual] of this.piePool.entries()) {
+      const shot = match.shots[i];
+      const { mesh, pie, streaks } = visual;
+      mesh.visible = !!shot;
+      if (!shot) continue;
+      if (visual.id !== shot.id) {
+        visual.id = shot.id;
+        for (const streak of streaks) streak.material = flightMaterials[shot.team];
+      }
+      const back = (1 - interpolation) * shot.speed * STEP;
+      mesh.position.set(shot.pos.x - shot.direction.x * back, LAUNCH_Y, shot.pos.z - shot.direction.z * back);
+      mesh.rotation.y = Math.atan2(shot.direction.x, shot.direction.z);
+      pie.rotation.set(-.19 + .085 * Math.sin(shot.age * .40), shot.age * .31, .12 * Math.sin(shot.age * .46));
+      for (const [j, streak] of streaks.entries()) streak.visible = shot.age >= 1.5 + j * .55;
+    }
+
+    const human = match.players[0];
+    const showAim = !isPaused && match.canToss(human);
+    const aim = match.aimFor(human);
+    const reach = showAim ? match.guideDistance(human.pos, aim) : 0;
+    for (const [i, dot] of this.guideDots.entries()) {
+      const dist = aimDistances[i];
+      dot.visible = showAim && dist <= reach;
+      if (dot.visible) dot.position.set(human.pos.x + aim.x * dist, LAUNCH_Y, human.pos.z + aim.z * dist);
+    }
+
+    for (let i = this.splatDecals.length - 1; i >= 0; i--) {
+      const mark = this.splatDecals[i];
+      if (match.tick - mark.born > 155) {
+        this.scene.remove(mark.mesh);
+        this.splatDecals.splice(i, 1);
+      }
+    }
+    this.spray.render(match.tick, interpolation);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}

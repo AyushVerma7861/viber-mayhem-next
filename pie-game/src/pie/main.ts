@@ -1,0 +1,550 @@
+import './style.css';
+import chefMark from './assets/chef-mark.png?inline';
+import { BakeryView } from './scene.ts';
+import { PieSounds } from './audio.ts';
+import { DEFAULT_MUSIC_VOLUME } from './music.ts';
+import { courtDirection, selectCamera } from './team-camera.ts';
+import { planFrame } from './frame-clock.ts';
+import { createGameFullscreen } from './game-fullscreen.ts';
+import { coverLayoutForSeed, mixNextCoverSeed } from './round-seed.ts';
+import { HIT_STUN_TICKS, HZ, PieMatch, ROUND_TICKS, STEP, TEAMS, ZERO, LAUNCH_Y } from './simulation.ts';
+import type { PieEvent, Vec } from './simulation.ts';
+import { VIBERS } from './vibers.ts';
+
+function element<T extends HTMLElement = HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+element<HTMLImageElement>('brand-mark').src = chefMark;
+const stage = element('stage');
+const canvas = element<HTMLCanvasElement>('arena');
+const overlay = element('overlay');
+const primary = element<HTMLButtonElement>('primary');
+const restart = element<HTMLButtonElement>('restart');
+const pauseButton = element<HTMLButtonElement>('pause');
+const fullscreenButton = element<HTMLButtonElement>('fullscreen');
+const soundButton = element<HTMLButtonElement>('sound');
+const soundSettings = element('sound-settings');
+const muteSound = element<HTMLButtonElement>('mute-sound');
+const touchMove = element('touch-move');
+const stick = element('stick');
+const thumb = element('thumb');
+const notice = element('notice');
+const timer = element('timer');
+const clock = element('clock');
+const timeFill = element('time-fill');
+const countdown = element('countdown');
+const scoreNodes = [element('cream-score'), element('berry-score')];
+const query = new URLSearchParams(location.search);
+const camera = selectCamera(query.get('camera'));
+const seedQuery = Number(query.get('seed'));
+const fixedSeed = query.has('seed') && Number.isSafeInteger(seedQuery) ? seedQuery >>> 0 : undefined;
+const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const match = new PieMatch(fixedSeed ?? randomSeed());
+let consecutiveLayouts = 0;
+const coarse = matchMedia('(pointer: coarse)');
+const orientation = matchMedia('(orientation: portrait)');
+let touchMode: boolean | undefined;
+const isTouch = () => touchMode ?? (coarse.matches && navigator.maxTouchPoints > 0);
+const needsLandscape = () => isTouch() && orientation.matches;
+const audioSetting = 'viber-mayhem-pie-sound';
+let sound = true;
+try { sound = localStorage.getItem(audioSetting) !== 'off'; } catch { /* Private file sessions can restrict storage. */ }
+
+let view: BakeryView | undefined;
+let graphicsMessage = '';
+let paused = false;
+let pauseReason = '';
+let previousFrame = performance.now();
+let remainder = 0;
+let noticeUntil = 0;
+let resultAt = 0;
+let lastOverlay = '';
+const totals = { pickups: 0, tosses: 0, splats: 0, misses: 0, crateHits: 0 };
+type ThrowTrace = { position: Vec; direction: Vec; tick: number };
+const playerStats = query.has('debug') ? VIBERS.map(() => ({ pickups: 0, tosses: 0, lastThrow: null as ThrowTrace | null })) : undefined;
+try {
+  view = new BakeryView(canvas, match, camera);
+  view.reset();
+} catch (error) {
+  console.error(error);
+  graphicsMessage = 'Open Pie in the Face in a browser with WebGL 2 enabled.';
+}
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  view = undefined;
+  graphicsMessage = 'Graphics were interrupted. Reload this page to play again.';
+  setPause(true, 'graphics');
+});
+
+const labels = VIBERS.map((viber, index) => {
+  const label = document.createElement('span');
+  label.className = 'marker';
+  label.dataset.you = String(index === 0);
+  label.style.setProperty('--team', TEAMS[index < 2 ? 0 : 1].ink);
+  label.textContent = index === 0 ? 'YOU' : viber.name;
+  element('markers').append(label);
+  return label;
+});
+
+const moveKeys: Record<string, Vec> = {
+  KeyW: { x: 0, z: -1 }, ArrowUp: { x: 0, z: -1 },
+  KeyS: { x: 0, z: 1 }, ArrowDown: { x: 0, z: 1 },
+  KeyA: { x: -1, z: 0 }, ArrowLeft: { x: -1, z: 0 },
+  KeyD: { x: 1, z: 0 }, ArrowRight: { x: 1, z: 0 },
+};
+const held = new Set<string>();
+const THROW_DRAG_RADIUS = 10;
+const PICKUP_REAIM_DISTANCE = 12;
+let finger: { id: number; x: number; y: number; offset: Vec; pickupOffset?: Vec } | undefined;
+let direction: Vec = ZERO;
+let pendingThrow: Vec | undefined;
+const isPlaying = () => !!view && match.phase === 'play' && !paused && !needsLandscape();
+
+function clearTouch(): void {
+  const id = finger?.id;
+  finger = undefined;
+  if (id !== undefined && touchMove.hasPointerCapture(id)) touchMove.releasePointerCapture(id);
+  direction = ZERO;
+  stick.dataset.active = 'false';
+  stick.removeAttribute('style');
+  thumb.removeAttribute('style');
+}
+
+function clearInput(): void {
+  held.clear();
+  clearTouch();
+  pendingThrow = undefined;
+}
+
+function movement(): Vec {
+  if (finger) return direction;
+  let x = 0;
+  let z = 0;
+  for (const key of held) {
+    x += moveKeys[key].x;
+    z += moveKeys[key].z;
+  }
+  return { x: Math.sign(x), z: Math.sign(z) };
+}
+
+function queueToss(heading: Vec): void {
+  if (isPlaying() && match.canToss(match.players[0])) pendingThrow ??= heading;
+}
+
+touchMove.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'mouse' || finger || !isPlaying()) return;
+  event.preventDefault();
+  const bounds = touchMove.getBoundingClientRect();
+  finger = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: ZERO };
+  touchMove.setPointerCapture(event.pointerId);
+  const inset = stick.offsetWidth * .5 + 4;
+  stick.dataset.active = 'true';
+  stick.style.left = Math.min(bounds.width - inset, Math.max(inset, event.clientX - bounds.left)) + 'px';
+  stick.style.top = Math.min(bounds.height - inset, Math.max(inset, event.clientY - bounds.top)) + 'px';
+});
+function steerTouch(event: PointerEvent): void {
+  if (event.pointerId !== finger?.id) return;
+  const x = event.clientX - finger.x;
+  const z = event.clientY - finger.y;
+  const length = Math.hypot(x, z);
+  finger.offset = { x, z };
+  // An adjustment after pickup distinguishes aiming from putting the stick down at the rack.
+  const pickup = finger.pickupOffset;
+  if (pickup && Math.hypot(x - pickup.x, z - pickup.z) >= PICKUP_REAIM_DISTANCE) finger.pickupOffset = undefined;
+  const strength = Math.min(1, Math.max(0, (length - 5) / 43)) / (length || 1);
+  direction = { x: x * strength, z: z * strength };
+  thumb.style.transform = 'translate(' + (direction.x * 24) + 'px,' + (direction.z * 24) + 'px)';
+}
+touchMove.addEventListener('pointermove', steerTouch);
+touchMove.addEventListener('pointerup', event => {
+  if (event.pointerId !== finger?.id) return;
+  steerTouch(event);
+  const { offset, pickupOffset } = finger;
+  if (!pickupOffset && Math.hypot(offset.x, offset.z) >= THROW_DRAG_RADIUS) {
+    queueToss(courtDirection(offset, camera));
+  }
+  clearTouch();
+});
+for (const name of ['pointercancel', 'lostpointercapture'] as const) {
+  touchMove.addEventListener(name, event => {
+    if (event.pointerId !== finger?.id) return;
+    clearTouch();
+  });
+}
+
+const audio = new PieSounds();
+
+function unlockAudio(): void {
+  if (sound) audio.unlock();
+}
+
+function soundPan(position: Vec): number {
+  const point = view?.aimOrigin(position);
+  return point && canvas.clientWidth ? (point.x / canvas.clientWidth - .5) * 1.15 : 0;
+}
+
+function message(text: string, duration = 850): void {
+  notice.textContent = text;
+  noticeUntil = performance.now() + duration;
+}
+
+function consume(event: PieEvent, now: number): void {
+  switch (event.type) {
+    case 'go':
+      audio.tone(435, 760, .17, .075);
+      break;
+    case 'pickup':
+      totals.pickups++;
+      if (playerStats) playerStats[event.player].pickups++;
+      if (event.player === 0) {
+        if (finger) finger.pickupOffset = finger.offset;
+        audio.tone(450, 890, .16, .095);
+      }
+      break;
+    case 'toss':
+      totals.tosses++;
+      if (playerStats) {
+        const stats = playerStats[event.player];
+        const player = match.players[event.player];
+        stats.tosses++;
+        stats.lastThrow = { position: { ...player.pos }, direction: { ...player.facing }, tick: match.tick };
+      }
+      audio.tone(390, 120, .13, event.player === 0 ? .085 : .035);
+      break;
+    case 'splat': {
+      totals.splats++;
+      view?.impact(event, match.tick, match.players[event.player].pos);
+      audio.playSplat(event.player === 0 || event.by === 0 ? .71 : .52, soundPan(event.pos));
+      if (event.player === 0) {
+        pendingThrow = undefined;
+        message('You got splatted!');
+      } else if (event.by === 0) message('Direct hit! +1');
+      const card = scoreNodes[event.team].parentElement!;
+      card.classList.remove('pop');
+      void card.offsetWidth;
+      card.classList.add('pop');
+      break;
+    }
+    case 'crate-hit':
+      totals.crateHits++;
+      view?.impact(event, match.tick);
+      audio.noiseBurst(.065);
+      audio.tone(183, 95, .085, .042);
+      break;
+    case 'miss':
+      totals.misses++;
+      view?.impact(event, match.tick);
+      audio.noiseBurst(.032);
+      break;
+    case 'finish':
+      audio.finishRoundMusic();
+      resultAt = now;
+      clearInput();
+      [392, 494, 587, 659].forEach((note, i) => audio.tone(note, note * .99, .19, .052, i * .078));
+      break;
+  }
+}
+
+const active = () => match.phase === 'ready' || match.phase === 'play';
+const fullscreen = createGameFullscreen(element('shell'), value => {
+  fullscreenButton.setAttribute('aria-pressed', String(value));
+}, message);
+fullscreenButton.addEventListener('click', event => {
+  void fullscreen.toggle();
+  if (event.detail) fullscreenButton.blur();
+});
+
+function setPause(value: boolean, reason = 'manual'): void {
+  if (!active() || (!value && needsLandscape())) return;
+  paused = value;
+  pauseReason = value ? reason : '';
+  remainder = 0;
+  clearInput();
+  previousFrame = performance.now();
+  audio.setEnabled(sound && !paused);
+  updateUI(previousFrame);
+  if (paused && !needsLandscape() && !graphicsMessage) primary.focus({ preventScroll: true });
+}
+
+function startRound(): void {
+  if (graphicsMessage || needsLandscape()) return;
+  unlockAudio();
+  audio.clear();
+  const nextSeed = match.phase === 'lobby'
+    ? match.seed
+    : fixedSeed ?? mixNextCoverSeed(randomSeed(), match.seed, consecutiveLayouts);
+  consecutiveLayouts = coverLayoutForSeed(nextSeed) === match.coverLayout ? consecutiveLayouts + 1 : 1;
+  match.start(nextSeed);
+  view?.reset();
+  totals.pickups = totals.tosses = totals.splats = totals.misses = totals.crateHits = 0;
+  playerStats?.forEach(stats => { stats.pickups = stats.tosses = 0; stats.lastThrow = null; });
+  notice.textContent = '';
+  clearInput();
+  paused = false;
+  pauseReason = '';
+  remainder = 0;
+  previousFrame = performance.now();
+  audio.startRoundMusic();
+  audio.setEnabled(sound);
+  scoreNodes.forEach(node => node.parentElement!.classList.remove('pop'));
+  primary.blur();
+  restart.blur();
+  updateUI(previousFrame);
+}
+
+const volumes = { music: DEFAULT_MUSIC_VOLUME, effects: 1 };
+for (const channel of ['music', 'effects'] as const) {
+  const key = 'viber-mayhem-pie-' + channel + '-volume';
+  const slider = element<HTMLInputElement>(channel + '-volume');
+  const label = element(channel + '-value');
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null && Number.isFinite(Number(saved))) slider.value = saved;
+    else slider.value = String(Math.round(volumes[channel] * 100));
+  } catch { /* Use the starting mix when storage is blocked. */ }
+  const sync = () => {
+    volumes[channel] = slider.valueAsNumber / 100;
+    label.textContent = slider.value + '%';
+    audio.setVolumes(volumes.music, volumes.effects);
+  };
+  sync();
+  slider.addEventListener('input', () => {
+    sync();
+    try { localStorage.setItem(key, slider.value); } catch { /* Keep the current level. */ }
+  });
+}
+
+function setSoundSettings(open: boolean): void {
+  soundSettings.hidden = !open;
+  soundButton.setAttribute('aria-expanded', String(open));
+  if (open) clearInput();
+}
+
+function syncSoundButton(): void {
+  soundButton.setAttribute('aria-label', sound ? 'Sound settings' : 'Sound settings, muted');
+  soundButton.querySelector('b')!.textContent = sound ? '♪' : '×';
+  soundButton.querySelector('span')!.textContent = sound ? 'Sound' : 'Muted';
+  muteSound.textContent = sound ? 'Mute all' : 'Unmute all';
+}
+
+soundButton.addEventListener('click', event => {
+  setSoundSettings(soundSettings.hidden);
+  if (soundSettings.hidden && event.detail) soundButton.blur();
+});
+muteSound.addEventListener('click', () => {
+  sound = !sound;
+  try { localStorage.setItem(audioSetting, sound ? 'on' : 'off'); } catch { /* Keep the current mute setting. */ }
+  if (sound && active()) unlockAudio();
+  audio.setEnabled(sound && !paused);
+  syncSoundButton();
+});
+document.addEventListener('pointerdown', event => {
+  if (!soundSettings.hidden && event.target instanceof Node &&
+    !soundSettings.contains(event.target) && !soundButton.contains(event.target)) setSoundSettings(false);
+});
+syncSoundButton();
+
+primary.addEventListener('click', () => {
+  if (paused) {
+    unlockAudio();
+    setPause(false);
+    primary.blur();
+  } else startRound();
+});
+restart.addEventListener('click', startRound);
+pauseButton.addEventListener('click', event => {
+  setPause(!paused);
+  if (!paused && event.detail) pauseButton.blur();
+});
+window.addEventListener('keydown', event => {
+  if (event.altKey || event.metaKey || event.ctrlKey) return;
+  if (!soundSettings.hidden && event.code === 'Escape') {
+    event.preventDefault();
+    setSoundSettings(false);
+    soundButton.focus({ preventScroll: true });
+    return;
+  }
+  if (!soundSettings.hidden && event.target instanceof Node &&
+    (soundSettings.contains(event.target) || soundButton.contains(event.target))) return;
+  const buttonFocused = event.target instanceof HTMLButtonElement;
+  if (moveKeys[event.code] && active()) {
+    event.preventDefault();
+    if (!paused && !needsLandscape()) held.add(event.code);
+  } else if (event.code === 'Space' && active() && !buttonFocused) {
+    event.preventDefault();
+    if (!event.repeat && !finger) {
+      const move = courtDirection(movement(), camera);
+      queueToss(move.x || move.z ? move : match.players[0].facing);
+    }
+  } else if (event.code === 'Enter' && !event.repeat && !buttonFocused && !overlay.hidden && !primary.hidden) {
+    event.preventDefault();
+    primary.click();
+  } else if (event.code === 'Escape' && !event.repeat && active() && !needsLandscape()) {
+    setPause(!paused);
+  } else if (event.code === 'KeyR' && !event.repeat && (paused || match.phase === 'results')) {
+    startRound();
+  }
+});
+window.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'touch' || event.pointerType === 'mouse') {
+    const nextTouch = event.pointerType === 'touch';
+    if (nextTouch !== isTouch()) clearInput();
+    touchMode = nextTouch;
+    updateUI(performance.now());
+  }
+}, { capture: true });
+window.addEventListener('keyup', event => held.delete(event.code));
+window.addEventListener('blur', () => { if (active() && !paused && !fullscreen.active) setPause(true, 'focus'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && active() && !paused) setPause(true, 'visibility'); });
+for (const item of [coarse, orientation]) {
+  item.addEventListener('change', () => {
+    if (needsLandscape() && active() && !paused) setPause(true, 'orientation');
+    else updateUI(performance.now());
+  });
+}
+
+function updateOverlay(now: number): void {
+  const state = graphicsMessage ? 'graphics' : needsLandscape() ? 'rotate' :
+    paused ? 'paused' : match.phase === 'lobby' ? 'lobby' :
+      match.phase === 'results' && now - resultAt >= 430 ? 'result' : '';
+  overlay.hidden = state === '';
+  if (lastOverlay === state) return;
+  lastOverlay = state;
+  if (!state) return;
+
+  const title = element('overlay-title');
+  const copy = element('overlay-copy');
+  element('hero-pie').hidden = state !== 'lobby' && state !== 'result';
+  element('intro-controls').hidden = state !== 'lobby';
+  element('final-score').hidden = state !== 'result';
+  restart.hidden = state !== 'paused';
+  primary.hidden = state === 'rotate' || state === 'graphics';
+
+  switch (state) {
+    case 'lobby':
+      primary.textContent = 'Start round';
+      break;
+    case 'paused':
+      title.textContent = 'Round paused';
+      copy.textContent = 'The clock and pies are paused.';
+      primary.textContent = 'Resume';
+      break;
+    case 'result': {
+      title.textContent = match.winner === null ? 'It’s a tie!' : TEAMS[match.winner].name + ' wins!';
+      const hits = match.players[0].hits;
+      copy.textContent = hits === 1 ? 'You landed 1 hit for Cream.' : 'You landed ' + hits + ' hits for Cream.';
+      element('final-cream').textContent = String(match.scores[0]);
+      element('final-berry').textContent = String(match.scores[1]);
+      primary.textContent = 'Play again';
+      primary.focus({ preventScroll: true });
+      break;
+    }
+    case 'rotate':
+      title.textContent = 'Rotate to play';
+      copy.textContent = 'Turn your device sideways for the full arena.';
+      break;
+    case 'graphics':
+      title.textContent = 'Graphics unavailable';
+      copy.textContent = graphicsMessage;
+      break;
+  }
+  if (state === 'lobby') {
+    title.textContent = 'Pie in the Face';
+    copy.textContent = 'Grab a pie from a lit table and splat the other team.';
+  }
+}
+
+function updateUI(now: number): void {
+  const playable = isPlaying();
+  stage.dataset.phase = match.phase;
+  stage.dataset.touch = String(isTouch());
+  stage.dataset.paused = String(paused);
+  stage.dataset.pauseReason = pauseReason;
+  pauseButton.disabled = !active() || needsLandscape() || !view;
+  pauseButton.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+  pauseButton.title = paused ? 'Resume' : 'Pause';
+  pauseButton.querySelector('span')!.textContent = paused ? 'Resume' : 'Pause';
+  pauseButton.querySelector('b')!.textContent = paused ? '▷' : 'Ⅱ';
+  touchMove.hidden = !playable || !isTouch();
+  element('scoreboard').hidden = match.phase === 'lobby' || !view;
+  element('bottom-hud').hidden = !playable;
+  element('markers').hidden = match.phase === 'lobby' || match.phase === 'results' || needsLandscape() || !view;
+  const human = match.players[0];
+  const readyToToss = match.canToss(human);
+  element('ammo').dataset.loaded = String(readyToToss);
+  let ammo = human.stunnedUntil > match.tick ? 'Splatted' : human.loaded ? 'Pie ready' : 'Find a pie';
+  if (readyToToss && finger && Math.hypot(finger.offset.x, finger.offset.z) >= THROW_DRAG_RADIUS) {
+    ammo = finger.pickupOffset ? 'Adjust to aim' : 'Release to throw';
+  }
+  if (element('ammo-label').textContent !== ammo) element('ammo-label').textContent = ammo;
+  const seconds = Math.ceil(match.remaining / HZ);
+  const clockText = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  if (clock.textContent !== clockText) clock.textContent = clockText;
+  timer.dataset.urgent = String(seconds <= 10 && match.phase === 'play');
+  timeFill.style.transform = 'scaleX(' + match.remaining / ROUND_TICKS + ')';
+  for (const [team, node] of scoreNodes.entries()) {
+    const score = String(match.scores[team]);
+    if (node.textContent !== score) node.textContent = score;
+  }
+  for (const [i, label] of labels.entries()) {
+    label.dataset.stun = String(match.tick - match.players[i].hitAt < HIT_STUN_TICKS);
+    view?.project(i, label);
+  }
+  const ready = match.phase === 'ready' && !paused;
+  const go = match.phase === 'play' && match.tick < HZ * 3 + 27 && !paused;
+  countdown.hidden = !(ready || go);
+  if (ready || go) countdown.textContent = ready ? String(Math.ceil(match.readyIn / HZ)) : 'GO';
+  if (notice.textContent && now >= noticeUntil) notice.textContent = '';
+  updateOverlay(now);
+}
+
+if (query.has('debug')) {
+  Object.assign(globalThis, {
+    readPieState: () => ({
+      tick: match.tick, phase: match.phase, seed: match.seed, paused, pauseReason,
+      coverLayout: match.coverLayout,
+      crates: match.crates.map(crate => ({ id: crate.id, x: crate.x, z: crate.z })),
+      scores: [...match.scores], winner: match.winner, remaining: match.remaining, totals: { ...totals },
+      players: match.players.map(player => ({
+        id: player.id, team: player.team, loaded: player.loaded, hits: player.hits, position: { ...player.pos },
+        facing: { ...player.facing }, stunned: player.stunnedUntil > match.tick,
+        mode: match.botMode(player.id), ...playerStats?.[player.id],
+      })),
+      ovens: match.ovens.map(oven => ({ position: { ...oven.pos }, refillAt: oven.refillAt })),
+      shots: match.shots.map(shot => ({ ...shot, y: LAUNCH_Y, pos: { ...shot.pos }, direction: { ...shot.direction } })),
+      camera: view?.framing(), visuals: view?.impactState(), aimOrigin: view?.aimOrigin(match.players[0].pos),
+    }),
+  });
+}
+
+function frame(now: number): void {
+  if (!paused && active() && needsLandscape()) setPause(true, 'orientation');
+  if (!paused && view && active()) {
+    const plan = planFrame(remainder, (now - previousFrame) / 1000);
+    if (plan.interrupted) setPause(true, 'frame-gap');
+    else {
+      remainder = plan.remainder;
+      const move = courtDirection(movement(), camera);
+      for (let remaining = plan.steps; remaining > 0 && active(); remaining--) {
+        const shot = pendingThrow;
+        pendingThrow = undefined;
+        match.step({ move, aim: shot ? { direction: shot } : undefined, toss: !!shot });
+        for (const event of match.events) consume(event, now);
+      }
+    }
+  }
+  previousFrame = now;
+  view?.render(match, now, paused || !active() ? 1 : remainder / STEP, paused || match.phase === 'results');
+  updateUI(now);
+  if (query.get('debug') === 'overlay') {
+    const debug = element('debug');
+    debug.hidden = false;
+    debug.textContent = 'seed ' + match.seed + ' · tick ' + match.tick + '\n' +
+      totals.tosses + ' tossed · ' + totals.splats + ' splats';
+  }
+  requestAnimationFrame(frame);
+}
+updateUI(previousFrame);
+requestAnimationFrame(frame);
+

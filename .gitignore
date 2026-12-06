@@ -1,3 +1,7 @@
 node_modules/
 online-dist/
 dist/
+
+# Pie minigame subproject
+pie-game/node_modules/
+pie-game/dist/

@@ -6,8 +6,6 @@
     <meta name="theme-color" content="#211827">
     <meta name="description" content="Pie in the Face is a two-on-two minigame in the Viber Bakery.">
     <title>Pie in the Face · Viber Mayhem</title>
-    <script type="module" src="../src/pie/main.ts"></script>
-    <link rel="stylesheet" href="../src/pie/style.css">
   </head>
   <body>
     <main id="shell" aria-label="Viber Mayhem">
@@ -48,7 +46,6 @@
         <div id="touch-move" class="touch-move" aria-label="Drag on the left to move and aim. Lift to throw." hidden>
           <div id="stick" class="stick"><div id="thumb" class="thumb"></div></div>
         </div>
-        <button id="toss" class="toss" type="button" aria-label="Throw pie">Throw</button>
         <div id="bottom-hud" class="bottom-hud" hidden>
           <div id="ammo" class="ammo"><span class="pie-icon" aria-hidden="true"></span><span id="ammo-label">Find a pie</span></div>
           <div class="key-guide"><kbd>WASD</kbd><span>Move</span><kbd>Space</kbd><span>Throw</span></div>
@@ -70,21 +67,7 @@
         <pre id="debug" hidden aria-hidden="true"></pre>
       </div>
     </main>
-    <dialog id="controls-dialog" class="controls-dialog">
-      <form method="dialog">
-        <h2>How do you want to aim?</h2>
-        <p>Both are fair — the mouse is simply quicker to point.</p>
-        <button type="submit" value="mouse" class="control-choice" data-control-choice="mouse">
-          <b>Mouse + keyboard</b><span>Aim with the pointer, move with WASD</span>
-        </button>
-        <button type="submit" value="keyboard" class="control-choice" data-control-choice="keyboard">
-          <b>Keyboard only</b><span>Aim in eight directions as you move</span>
-        </button>
-        <button type="submit" value="touch" class="control-choice" data-control-choice="touch">
-          <b>Touch</b><span>Drag to move and aim</span>
-        </button>
-      </form>
-    </dialog>
+    <script type="module" src="../src/pie/main.ts"></script>
   </body>
 </html>
 
