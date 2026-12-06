@@ -6,12 +6,14 @@ import type { Vec } from '../src/simulation.ts';
 
 const STILL: Vec = { x: 0, z: 0 };
 const SEATS = [0, 1, 2, 3];
+const STALE_TICKS = 27;
 
 export class HeistRound {
   match: HeistMatch;
   private readonly arena: HeistArena;
   private active = new Set<number>();
   private directions: Vec[] = SEATS.map(() => STILL);
+  private lastTick: number[] = SEATS.map(() => -Infinity);
 
   constructor(arena: HeistArena) {
     this.arena = arena;
@@ -22,19 +24,26 @@ export class HeistRound {
     this.match = new HeistMatch(this.arena, seed);
     this.active = new Set(humans);
     this.directions = SEATS.map(() => STILL);
+    this.lastTick = SEATS.map(() => -Infinity);
   }
 
   queue(seat: number, direction: Vec): void {
     this.directions[seat] = direction;
+    this.lastTick[seat] = this.match.tick;
   }
 
   clear(seat: number): void {
     this.directions[seat] = STILL;
+    this.lastTick[seat] = -Infinity;
   }
 
   step(): void {
-    const inputs = SEATS.map((seat): SeatControl | undefined =>
-      this.active.has(seat) ? { direction: this.directions[seat] } : undefined);
+    const nextTick = this.match.tick + 1;
+    const inputs = SEATS.map((seat): SeatControl | undefined => {
+      if (!this.active.has(seat)) return undefined;
+      if (nextTick - this.lastTick[seat] >= STALE_TICKS) this.directions[seat] = STILL;
+      return { direction: this.directions[seat] };
+    });
     this.match.stepSeats(inputs);
   }
 

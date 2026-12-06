@@ -41,6 +41,19 @@ test('a disconnected seat stops while the rest of the round continues', () => {
   assert.equal(round.match.phase, 'play');
 });
 
+test('a human runner stops when input goes stale', () => {
+  const round = start(31, [0, 1]);
+  round.match.nextCar.fill(Infinity);
+  round.queue(0, { x: 1, z: 0 });
+  for (let tick = 0; tick < 35; tick++) round.step();
+  const before = { ...round.match.players[0].position };
+  for (let tick = 0; tick < 25; tick++) round.step();
+  const drift = Math.hypot(
+    round.match.players[0].position.x - before.x,
+    round.match.players[0].position.z - before.z);
+  assert.ok(drift < 0.05, 'runner stops after input goes stale');
+});
+
 test('a full four-human round reaches its deadline and reports every runner', () => {
   const round = new HeistRound(CLOSING_BELL_CAMERA_STUDY);
   round.start(3, [0, 1, 2, 3]);
