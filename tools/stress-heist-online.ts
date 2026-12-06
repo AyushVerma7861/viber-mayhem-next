@@ -106,6 +106,6 @@ console.log(ok ? 'PASS: round completed through instability' : 'FAIL: round did 
 
 for (const peer of peers) {
   if (peer.alive) peer.room.leave();
-  peer.client.close();
+
 }
 process.exit(ok ? 0 : 1);
