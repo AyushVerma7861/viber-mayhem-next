@@ -70,6 +70,21 @@
         <pre id="debug" hidden aria-hidden="true"></pre>
       </div>
     </main>
+    <dialog id="controls-dialog" class="controls-dialog">
+      <form method="dialog">
+        <h2>How do you want to aim?</h2>
+        <p>Both are fair — the mouse is simply quicker to point.</p>
+        <button type="submit" value="mouse" class="control-choice" data-control-choice="mouse">
+          <b>Mouse + keyboard</b><span>Aim with the pointer, move with WASD</span>
+        </button>
+        <button type="submit" value="keyboard" class="control-choice" data-control-choice="keyboard">
+          <b>Keyboard only</b><span>Aim in eight directions as you move</span>
+        </button>
+        <button type="submit" value="touch" class="control-choice" data-control-choice="touch">
+          <b>Touch</b><span>Drag to move and aim</span>
+        </button>
+      </form>
+    </dialog>
   </body>
 </html>
 

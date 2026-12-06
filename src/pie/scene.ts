@@ -267,8 +267,13 @@ export class BakeryView {
 
     // Ground platform shadow
     bevel(arena, woodDark, 0, -0.65, 0, w + 3.2, 0.8, d + 2.8);
-    // Outer polished walnut border trim
-    bevel(arena, woodDark, 0, -0.08, 0, w + 1.2, 0.35, d + 1.2);
+    // Outer polished walnut border trim — four strips, so the tiled floor stays visible
+    for (const sz of [-1, 1]) {
+      bevel(arena, woodDark, 0, -0.08, sz * (d / 2 + 0.6), w + 2.4, 0.35, 1.2);
+    }
+    for (const sx of [-1, 1]) {
+      bevel(arena, woodDark, sx * (w / 2 + 0.6), -0.08, 0, 1.2, 0.35, d);
+    }
     // Clean checkered kitchen floor tiles
     const cols = 14;
     const rows = 8;

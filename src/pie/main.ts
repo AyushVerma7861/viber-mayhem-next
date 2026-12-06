@@ -39,6 +39,28 @@ const orientation = matchMedia('(orientation: portrait)');
 let touchMode: boolean | undefined;
 const isTouch = () => touchMode ?? (coarse.matches && navigator.maxTouchPoints > 0);
 const needsLandscape = () => isTouch() && orientation.matches;
+
+type ControlMode = 'keyboard' | 'mouse' | 'touch';
+const controlSetting = 'viber-mayhem-pie-control';
+const savedControl = (() => {
+  try { return localStorage.getItem(controlSetting); } catch { return null; }
+})();
+let controlMode: ControlMode =
+  savedControl === 'mouse' || savedControl === 'keyboard' || savedControl === 'touch'
+    ? savedControl
+    : isTouch() ? 'touch' : 'keyboard';
+
+function applyControl(mode: ControlMode): void {
+  controlMode = mode;
+  stage.dataset.control = mode;
+}
+
+function saveControl(mode: ControlMode): void {
+  applyControl(mode);
+  try { localStorage.setItem(controlSetting, mode); } catch { /* private sessions can restrict storage */ }
+}
+
+applyControl(controlMode);
 const audioSetting = 'viber-mayhem-pie-sound';
 let sound = true;
 try { sound = localStorage.getItem(audioSetting) !== 'off'; } catch { /* Private file sessions can restrict storage. */ }
@@ -88,6 +110,20 @@ const moveKeys: Record<string, Vec> = {
 const held = new Set<string>();
 let finger: { id: number; x: number; y: number } | undefined;
 let direction: Vec = ZERO;
+let pointerAim: Vec | undefined;
+
+const controlsDialog = element<HTMLDialogElement>('controls-dialog');
+controlsDialog.addEventListener('click', event => {
+  const choice = (event.target as HTMLElement).closest('[data-control-choice]');
+  if (choice instanceof HTMLElement) saveControl(choice.dataset.controlChoice as ControlMode);
+});
+if (savedControl === null && typeof controlsDialog.showModal === 'function') controlsDialog.showModal();
+
+canvas.addEventListener('pointermove', event => {
+  if (controlMode !== 'mouse') return;
+  pointerAim = view?.aimPoint(event.clientX, event.clientY);
+});
+canvas.addEventListener('pointerleave', () => { pointerAim = undefined; });
 
 function clearTouch(): void {
   const id = finger?.id;
@@ -467,8 +503,12 @@ function frame(now: number): void {
     if (plan.interrupted) setPause(true, 'frame-gap');
     else {
       remainder = plan.remainder;
+      const human = match.players[0];
+      const aim = controlMode === 'mouse' && pointerAim && human
+        ? { x: pointerAim.x - human.pos.x, z: pointerAim.z - human.pos.z }
+        : undefined;
       for (let remaining = plan.steps; remaining > 0 && active(); remaining--) {
-        match.step({ move: movement(), toss: match.tick <= tossUntil });
+        match.step({ move: movement(), aim, toss: match.tick <= tossUntil });
         for (const event of match.events) consume(event, now);
       }
     }
