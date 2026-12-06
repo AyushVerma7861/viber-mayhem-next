@@ -2,9 +2,10 @@ import { Client } from '@colyseus/sdk';
 
 const url = process.env.MAYHEM_URL ?? 'https://viber-mayhem-next.onrender.com';
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const game = process.env.GAME ?? 'let-them-cook';
 
 const hostClient = new Client(url);
-const room = await hostClient.create('let_them_cook', {});
+const room = await hostClient.create('let_them_cook', game === 'closing-bell' ? { game } : {});
 let hostView: any;
 room.onMessage('room', value => { hostView = value; });
 

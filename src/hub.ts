@@ -8,7 +8,7 @@ import chefMark from './assets/chef-mark.png?inline';
 export type AudioChannel = 'music' | 'effects';
 type Preference = 'viber' | 'sound' | 'music' | `${AudioChannel}-volume`;
 type Panel = 'games' | 'vibers' | 'guide' | 'settings' | 'game-data';
-type LocalMiniGameId = 'pie-in-the-face' | 'closing-bell';
+type LocalMiniGameId = 'pie-in-the-face';
 
 function readPreference(key: Preference): string | null {
   try { return localStorage.getItem('viber-mayhem:' + key); } catch { return null; }
@@ -377,7 +377,7 @@ export function createHub(options: HubOptions) {
   return {
     get game(): GameId {
       const id = game.id;
-      return id === 'pizza-party' || id === 'closing-bell' ? id : 'let-them-cook';
+      return id === 'pie-in-the-face' ? 'let-them-cook' : id;
     },
     selectGame(id: GameId) {
       const selectedGame = options.games.find(candidate => candidate.id === id);
