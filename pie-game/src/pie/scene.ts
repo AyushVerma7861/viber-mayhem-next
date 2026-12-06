@@ -183,6 +183,8 @@ export class BakeryView {
 
   private lastRenderTime = 0;
   private readonly cameraLook = new THREE.Vector3(0, 0.88, 0);
+  private readonly embers: THREE.PointLight[] = [];
+  private dust: THREE.Points | undefined;
   private readonly aimRay = new THREE.Raycaster();
   private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
   private readonly deckCorners: THREE.Vector3[] = [];
@@ -218,6 +220,7 @@ export class BakeryView {
       tile.map = this.glaze;
     }
     this.setupLighting();
+    this.setupAtmosphere();
     addBakerySet(this.scene);
     this.setupArenaEnvironment();
     this.setupCenterConveyors(match);
@@ -259,7 +262,31 @@ export class BakeryView {
       const warmLight = new THREE.PointLight('#ffaa44', 1.2, 8);
       warmLight.position.set(sx, 2.5, 0);
       this.scene.add(warmLight);
+      this.embers.push(warmLight);
     }
+
+    // Cool rim from the far side lifts the runners off the floor without brightening the deck.
+    const rim = new THREE.DirectionalLight('#cddfff', .85);
+    rim.position.set(13, 7, -11);
+    this.scene.add(rim);
+  }
+
+  private setupAtmosphere(): void {
+    const count = 220;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() * 2 - 1) * (HALF_WIDTH + 1.4);
+      positions[i * 3 + 1] = .2 + Math.random() * 3.1;
+      positions[i * 3 + 2] = (Math.random() * 2 - 1) * (HALF_DEPTH + 1.4);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.PointsMaterial({
+      color: '#ffe6c4', size: 3.2, transparent: true, opacity: .6,
+      depthWrite: false, sizeAttenuation: false,
+    });
+    this.dust = new THREE.Points(geometry, material);
+    this.scene.add(this.dust);
   }
 
   private setupArenaEnvironment(): void {
@@ -580,6 +607,17 @@ export class BakeryView {
     const dt = this.lastRenderTime ? Math.min(0.1, (now - this.lastRenderTime) / 1000) : STEP;
     this.lastRenderTime = now;
     const clock = match.phase === 'lobby' ? now * .001 : (match.tick + interpolation) * STEP;
+
+    // Living room: embers breathe and flour drifts through the light.
+    if (!isPaused) {
+      for (const [index, ember] of this.embers.entries()) {
+        ember.intensity = 1.2 + Math.sin(clock * 6.3 + index * 2.1) * .14 + Math.sin(clock * 15.7 + index) * .06;
+      }
+      if (this.dust) {
+        this.dust.rotation.y += dt * .035;
+        this.dust.position.y = Math.sin(clock * .45) * .08;
+      }
+    }
 
     const tread = new THREE.Matrix4();
     const beltEnd = HALF_DEPTH + .71;
