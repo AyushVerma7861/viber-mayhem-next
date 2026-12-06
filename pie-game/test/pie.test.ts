@@ -314,7 +314,9 @@ test('a bot charges a picked-up pie and pauses briefly after throwing', () => {
   assert.equal(match.botMode(1), 'recover');
   const thrownFrom = match.players[1].pos;
   advance(match, 12);
-  assert.deepEqual(match.players[1].pos, thrownFrom);
+  // Runners now decelerate instead of stopping dead, so the bot settles a short distance past the throw.
+  const settled = Math.hypot(match.players[1].pos.x - thrownFrom.x, match.players[1].pos.z - thrownFrom.z);
+  assert.ok(settled < 0.3, 'bot should settle after throwing, moved ' + settled.toFixed(3));
 });
 
 test('cover decisions do not make a bot target a farther opponent through the level', () => {

@@ -26,6 +26,9 @@ const DRAG_PER_STEP = Math.exp(-SHOT_DAMPING * STEP);
 export const SHOT_REACH = (SHOT_SPEED - SHOT_STOP_SPEED) / SHOT_DAMPING;
 export const LAUNCH_Y = 1.03;
 export const MOVE_SPEED = 6.4;
+// Velocity is eased rather than snapped so runners carry weight: ~0.16s to full speed, ~0.09s to stop.
+const ACCELERATION = 0.42;
+const BRAKING = 0.50;
 export const PICKUP_RADIUS = 1.08;
 const STEERING_DEADZONE = 0.08;
 const BOT_RELEASE_RECOVERY = 25;
@@ -399,7 +402,13 @@ export class PieMatch {
       const magnitude = Math.min(1, length(direction));
       const movement = unit(direction);
       const stunned = this.tick < player.stunnedUntil;
-      player.velocity = stunned ? scale(player.velocity, 0.74) : scale(movement, MOVE_SPEED * magnitude);
+      if (stunned) {
+        player.velocity = scale(player.velocity, 0.74);
+      } else {
+        const target = scale(movement, MOVE_SPEED * magnitude);
+        const grip = magnitude > 0.1 ? ACCELERATION : BRAKING;
+        player.velocity = add(scale(player.velocity, 1 - grip), scale(target, grip));
+      }
       player.pos = limitToCourt(add(player.pos, scale(player.velocity, STEP)), player.team);
 
       if (!stunned && player.id !== 0 && bot.mode === 'hunt') player.facing = bot.aim;

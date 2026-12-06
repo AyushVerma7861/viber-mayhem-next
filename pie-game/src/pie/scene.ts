@@ -623,7 +623,7 @@ export class BakeryView {
       // Facing Rotation
       const targetAngle = Math.atan2(player.facing.x, player.facing.z);
       const diff = Math.atan2(Math.sin(targetAngle - rig.turn.rotation.y), Math.cos(targetAngle - rig.turn.rotation.y));
-      if (!isPaused) rig.turn.rotation.y += diff * Math.min(1, (player.id === 0 ? 42 : 24) * dt);
+      if (!isPaused) rig.turn.rotation.y += diff * Math.min(1, (player.id === 0 ? 12 : 14) * dt);
 
       const speed = Math.hypot(player.velocity.x, player.velocity.z);
       const isStunned = match.tick < player.stunnedUntil;
