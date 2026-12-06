@@ -35,14 +35,14 @@ const beltRubberMat = mat('#312d38', 0, 0.85); // Moving conveyor tread
 const rollerMat = mat('#d9a25b', 0.05, 0.32, 0.60); // Spinning brass rollers
 
 // Cheerful Checkered Bakery Tiles
-const tileA = mat('#f0e6d6', 0, .62);
+const tileA = mat('#e7dac7', 0, .62);
 
-const tileTeamA = mat('#eac8a8', 0, .63);
-const tileTeamB = mat('#dbc4e7', 0, .63);
+const tileTeamA = mat('#e0bb98', 0, .63);
+const tileTeamB = mat('#cfb4e0', 0, .63);
 const teamTrim = [mat('#cd7950', 0, .50), mat('#805884', 0, .50)];
 
 const aimDistances = [1.25, 2.05, 2.85, 3.65, 4.45, 5.25];
-const VIBER_SCALE_Y = 1.20;
+const VIBER_SCALE_Y = 1.28;
 const BELT_TREAD_SPACING = 0.5;
 const BELT_TREAD_COUNT = Math.ceil((HALF_DEPTH * 2 + 1.45) / BELT_TREAD_SPACING);
 const flightMaterials = [mat('#ffd78a', 0.46, 0.48), mat('#e5bdff', 0.46, 0.48)];
@@ -184,7 +184,6 @@ export class BakeryView {
   private lastRenderTime = 0;
   private readonly cameraLook = new THREE.Vector3(0, 0.88, 0);
   private readonly embers: THREE.PointLight[] = [];
-  private dust: THREE.Points | undefined;
   private readonly aimRay = new THREE.Raycaster();
   private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
   private readonly deckCorners: THREE.Vector3[] = [];
@@ -196,7 +195,7 @@ export class BakeryView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.07;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -220,7 +219,6 @@ export class BakeryView {
       tile.map = this.glaze;
     }
     this.setupLighting();
-    this.setupAtmosphere();
     addBakerySet(this.scene);
     this.setupArenaEnvironment();
     this.setupCenterConveyors(match);
@@ -234,10 +232,10 @@ export class BakeryView {
 
   private setupLighting(): void {
     // Warm Golden Bakery Lighting
-    const ambient = new THREE.AmbientLight('#fcf0e5', .56);
+    const ambient = new THREE.AmbientLight('#f7e6d6', .36);
     this.scene.add(ambient);
 
-    const sun = new THREE.DirectionalLight('#fff1dc', 2.12);
+    const sun = new THREE.DirectionalLight('#fff0d6', 2.6);
     sun.position.set(-7, 24, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 1024;
@@ -252,7 +250,7 @@ export class BakeryView {
     sun.shadow.bias = -0.0004;
     this.scene.add(sun);
 
-    const hemi = new THREE.HemisphereLight('#fff2df', '#b194ac', .96);
+    const hemi = new THREE.HemisphereLight('#fff0d8', '#9c7f96', .72);
     const fill = new THREE.DirectionalLight('#d7e2ff', .38);
     fill.position.set(5, 5, -8);
     this.scene.add(hemi, fill);
@@ -269,25 +267,14 @@ export class BakeryView {
     const rim = new THREE.DirectionalLight('#cddfff', .85);
     rim.position.set(13, 7, -11);
     this.scene.add(rim);
+
+    // Warm bounce off the deck fills the shadow side so characters don't go muddy.
+    const bounce = new THREE.DirectionalLight('#ffb87c', .3);
+    bounce.position.set(-11, 2.5, 9);
+    this.scene.add(bounce);
   }
 
-  private setupAtmosphere(): void {
-    const count = 220;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() * 2 - 1) * (HALF_WIDTH + 1.4);
-      positions[i * 3 + 1] = .2 + Math.random() * 3.1;
-      positions[i * 3 + 2] = (Math.random() * 2 - 1) * (HALF_DEPTH + 1.4);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const material = new THREE.PointsMaterial({
-      color: '#ffe6c4', size: 3.2, transparent: true, opacity: .6,
-      depthWrite: false, sizeAttenuation: false,
-    });
-    this.dust = new THREE.Points(geometry, material);
-    this.scene.add(this.dust);
-  }
+
 
   private setupArenaEnvironment(): void {
     const arena = new THREE.Group();
@@ -446,7 +433,7 @@ export class BakeryView {
 
       // Position rig
       rig.root.position.set(player.pos.x, FLOOR_Y, player.pos.z);
-      rig.turn.scale.set(1.09, VIBER_SCALE_Y, 1.09);
+      rig.turn.scale.set(1.22, VIBER_SCALE_Y, 1.22);
       rig.turn.rotation.y = player.team === 0 ? Math.PI / 2 : -Math.PI / 2;
 
       this.scene.add(rig.root);
@@ -608,14 +595,10 @@ export class BakeryView {
     this.lastRenderTime = now;
     const clock = match.phase === 'lobby' ? now * .001 : (match.tick + interpolation) * STEP;
 
-    // Living room: embers breathe and flour drifts through the light.
+    // Oven embers breathe so the room never sits perfectly still.
     if (!isPaused) {
       for (const [index, ember] of this.embers.entries()) {
         ember.intensity = 1.2 + Math.sin(clock * 6.3 + index * 2.1) * .14 + Math.sin(clock * 15.7 + index) * .06;
-      }
-      if (this.dust) {
-        this.dust.rotation.y += dt * .035;
-        this.dust.position.y = Math.sin(clock * .45) * .08;
       }
     }
 

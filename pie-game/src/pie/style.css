@@ -290,3 +290,9 @@ kbd {
   .controls-dialog[open], .controls-dialog::backdrop { animation: none; }
   .control-card, .control-close, .control-change { transition: none; }
 }
+
+/* Depth grade: soft vignette and a touch of colour so the arena reads as a lit set, not a flat diagram. */
+.stage::after {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(ellipse 80% 80% at 50% 46%, #00000000 56%, #170b11a8 100%);
+}
