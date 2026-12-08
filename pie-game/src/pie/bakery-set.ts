@@ -159,6 +159,11 @@ function prepCounter(set: THREE.Group): void {
     bevel(set, black, front - .124, -.468, z, .042, .041, 1.17);
   }
 
+  for (const [z, kind, h] of [[-2.62, sage, .30], [-2.18, dough, .22], [1.62, sage, .26], [2.02, dough, .34]] as const) {
+    part(set, latheGeo, kind, front + .92, .642 + h / 2, z, .16, h, .16);
+    part(set, latheGeo, brass, front + .92, .652 + h, z, .17, .04, .17);
+  }
+
   bevel(set, walnut, front + .59, .690, .38, 1.09, .086, 1.43);
   bevel(set, lip, front + .59, .735, .38, .96, .035, 1.30);
   box(set, brass, front + .056, .733, .38, .024, .023, .40);
@@ -214,41 +219,25 @@ function pastryTunnel(set: THREE.Group, direction: number): void {
 // Lifting the whole set by 1.0 puts the bakery floor level with the arena.
 const BASE_LIFT = 1.0;
 
-function ceilingRig(set: THREE.Group): void {
-  const g = new THREE.Group();
-  g.position.y = -1;
-  set.add(g);
-  const beamY = 4.15;
-  for (const x of [4.4, 7.4, 10.4]) {
-    bevel(g, walnut, x, beamY, 0, .26, .24, 19.4);
-  }
-  for (const x of [4.4, 10.4]) {
-    bevel(g, brass, x, beamY - .17, 0, .10, .10, 19.2);
-  }
-  for (const z of [-4.6, 4.6]) {
-    box(g, black, 7.4, beamY - .62, z, .05, 1.2, .05);
-    part(g, latheGeo, brass, 7.4, beamY - 1.30, z, .34, .26, .34);
-    part(g, ballGeo, opal, 7.4, beamY - 1.46, z, .24, .11, .24);
-  }
-}
 
 function cornerStock(set: THREE.Group): void {
   const g = new THREE.Group();
   g.position.y = -1;
   set.add(g);
-  // Stock only where the camera actually sees floor: behind the deck and along both margins.
+  // The camera looks from -x, so only the far corners are on screen. Stock sits there,
+  // tucked against the back wall beside the prep counter.
   for (const sx of [-1, 1]) {
-    const x = sx * (HALF_WIDTH - .4);
-    const z = -(HALF_DEPTH + 1.15);
-    part(g, ballGeo, dough, x, .34, z, .44, .38, .44);
-    part(g, ballGeo, dough, x, .58, z, .28, .24, .28);
-    bevel(g, stone, x, .75, z, .15, .05, .15);
-    const cx = x + sx * 1.12;
-    bevel(g, walnut, cx, .30, z, .90, .58, .76);
-    bevel(g, lip, cx, .60, z, .96, .06, .82);
-    for (const dx of [-.22, .22]) {
-      part(g, latheGeo, pastry, cx + dx, .69, z, .18, .15, .18);
-      part(g, ballGeo, dough, cx + dx, .78, z, .13, .07, .13);
+    const x = sx * (HALF_WIDTH - .55);
+    const z = -(HALF_DEPTH + 1.05);
+    part(g, ballGeo, dough, x, .34, z, .42, .38, .42);
+    part(g, ballGeo, dough, x, .57, z, .27, .23, .27);
+    bevel(g, stone, x, .74, z, .14, .05, .14);
+    const cx = x + sx * 1.05;
+    bevel(g, walnut, cx, .29, z, .84, .56, .74);
+    bevel(g, lip, cx, .58, z, .90, .06, .80);
+    for (const dz of [-.19, .19]) {
+      part(g, latheGeo, pastry, cx, .67, z + dz, .17, .14, .17);
+      part(g, ballGeo, dough, cx, .75, z + dz, .12, .06, .12);
     }
   }
 }
@@ -270,23 +259,6 @@ function wallShelf(set: THREE.Group): void {
   }
 }
 
-function sideCabinet(set: THREE.Group, z: number): void {
-  const g = new THREE.Group();
-  g.position.y = -1;
-  set.add(g);
-  const face = z > 0 ? -1 : 1;
-  bevel(g, walnut, 0, .58, z, 9.6, 1.14, 1.55);
-  bevel(g, stone, 0, 1.19, z, 9.9, .13, 1.72);
-  bevel(g, black, 0, .02, z, 9.8, .12, 1.66);
-  for (const x of [-3.2, 0, 3.2]) {
-    bevel(g, apronInsert, x, .58, z + face * .80, 3.0, .92, .07);
-    bevel(g, brass, x + 1.34, .58, z + face * .84, .07, .07, .05);
-  }
-  for (const [x, kind] of [[-3.9, sage], [-2.7, dough], [2.7, sage], [3.9, dough]] as const) {
-    part(g, latheGeo, kind, x, 1.42, z, .15, .30, .15);
-    part(g, latheGeo, brass, x, 1.58, z, .16, .05, .16);
-  }
-}
 
 export function addBakerySet(scene: THREE.Scene): void {
   setSurfaceMaps();
@@ -295,17 +267,17 @@ export function addBakerySet(scene: THREE.Scene): void {
   tiles.rotation.x = -Math.PI / 2;
 
   const back = HALF_WIDTH + 2.86;
-  box(staticSet, wallBase, back, .62, 0, .28, 3.28, 20.6);
+  box(staticSet, wallBase, back, .62, 0, .28, 3.28, 30.4);
   for (let row = 0; row < 4; row++) {
-    for (let i = 0; i < 18; i++) {
-      const z = (i - 8.5) * 1.07;
+    for (let i = 0; i < 28; i++) {
+      const z = (i - 13.5) * 1.07;
       box(staticSet, wallTiles[(i * 3 + row * 7 + Math.floor(i / 4)) % wallTiles.length],
         back - .174, .435 + row * .438, z, .042, .414, 1.044);
     }
   }
-  bevel(staticSet, walnut, back - .101, 2.275, 0, .39, .16, 20.7);
-  bevel(staticSet, brass, back - .306, 2.154, 0, .038, .035, 20.6);
-  bevel(staticSet, walnut, back - .235, .216, 0, .17, .088, 20.6);
+  bevel(staticSet, walnut, back - .101, 2.275, 0, .39, .16, 30.5);
+  bevel(staticSet, brass, back - .306, 2.154, 0, .038, .035, 30.4);
+  bevel(staticSet, walnut, back - .235, .216, 0, .17, .088, 30.4);
   for (const z of [-4.78, 4.78]) {
     bevel(staticSet, black, back - .315, 1.642, z, .373, .29, 1.74);
     bevel(staticSet, brass, back - .540, 1.621, z, .128, .166, 1.59);
@@ -313,14 +285,17 @@ export function addBakerySet(scene: THREE.Scene): void {
     oven(staticSet, z);
   }
   prepCounter(staticSet);
-  ceilingRig(staticSet);
   wallShelf(staticSet);
   cornerStock(staticSet);
-  sideCabinet(staticSet, -9.5);
   utensilRail(staticSet, back - .285);
   pastryTunnel(staticSet, -1);
-  staticSet.position.y = BASE_LIFT;
+  // batchMeshes bakes geometry into this group's local space, so a group offset is discarded.
+  // Lift the merged meshes instead, or the bakery stays a full unit below the deck.
+  const before = new Set(scene.children);
   batchMeshes(staticSet, scene, [floor]);
+  for (const child of scene.children) {
+    if (!before.has(child)) child.position.y += BASE_LIFT;
+  }
   tiles.geometry.dispose();
 }
 
