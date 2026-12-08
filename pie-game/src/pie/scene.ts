@@ -140,6 +140,48 @@ function createCrateMesh(spec: ConveyorCrate): THREE.Group {
   return mesh;
 }
 
+let emblemTexture: THREE.CanvasTexture | undefined;
+function pieEmblem(): THREE.CanvasTexture {
+  if (emblemTexture) return emblemTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const context = canvas.getContext('2d')!;
+  context.strokeStyle = 'rgba(255,255,255,.9)';
+  context.lineWidth = 7;
+  context.beginPath();
+  context.arc(128, 128, 104, 0, Math.PI * 2);
+  context.stroke();
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(128, 128, 74, 0, Math.PI * 2);
+  context.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    context.beginPath();
+    context.moveTo(128 + Math.cos(a) * 76, 128 + Math.sin(a) * 76);
+    context.lineTo(128 + Math.cos(a) * 102, 128 + Math.sin(a) * 102);
+    context.stroke();
+  }
+  emblemTexture = new THREE.CanvasTexture(canvas);
+  return emblemTexture;
+}
+
+let blobTexture: THREE.CanvasTexture | undefined;
+function softBlob(): THREE.CanvasTexture {
+  if (blobTexture) return blobTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d')!;
+  const gradient = context.createRadialGradient(64, 64, 3, 64, 64, 62);
+  gradient.addColorStop(0, 'rgba(255,255,255,.95)');
+  gradient.addColorStop(.5, 'rgba(255,255,255,.32)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  blobTexture = new THREE.CanvasTexture(canvas);
+  return blobTexture;
+}
+
 export class BakeryView {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.OrthographicCamera;
@@ -223,6 +265,7 @@ export class BakeryView {
     this.setupArenaEnvironment();
     this.setupCenterConveyors(match);
     this.setupWallPieCounters(match);
+    this.setupFloorDressing(match);
     this.setupCharacters(match);
     this.setupGuideTrajectory();
 
@@ -325,6 +368,51 @@ export class BakeryView {
     }
 
     batchMeshes(arena, this.scene, [tileA, tileTeamA, tileTeamB]);
+  }
+
+  private setupFloorDressing(match: PieMatch): void {
+    const blob = softBlob();
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    const flour = new THREE.MeshBasicMaterial({ map: blob, color: '#fff4e2', transparent: true, opacity: .30, depthWrite: false });
+    const crumb = new THREE.MeshBasicMaterial({ map: blob, color: '#b48057', transparent: true, opacity: .34, depthWrite: false });
+    let seed = 20241207;
+    const rand = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 0xffffffff;
+    for (let i = 0; i < 18; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const mesh = new THREE.Mesh(geometry, i % 3 === 0 ? crumb : flour);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = rand() * Math.PI;
+      const size = .55 + rand() * 1.15;
+      mesh.scale.set(size, size * (.55 + rand() * .5), 1);
+      mesh.position.set(side * (1.95 + rand() * 4.55), FLOOR_Y + .004, -6.0 + rand() * 12.0);
+      mesh.renderOrder = 1;
+      this.scene.add(mesh);
+    }
+    // Each side gets its own crest pressed into the floor.
+    for (const [team, sx] of [-1, 1].entries()) {
+      const crest = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        map: pieEmblem(), color: team === 0 ? '#f3c07a' : '#c79bff',
+        transparent: true, opacity: .16, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      crest.rotation.x = -Math.PI / 2;
+      crest.position.set(sx * 4.35, FLOOR_Y + .003, 0);
+      crest.scale.set(4.2, 4.2, 1);
+      crest.renderOrder = 1;
+      this.scene.add(crest);
+    }
+
+    // Warm pools make the four pie stations read as destinations.
+    for (const oven of match.ovens) {
+      const pool = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        map: blob, color: oven.team === 0 ? '#ffb765' : '#c79bff',
+        transparent: true, opacity: .34, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(oven.pos.x, FLOOR_Y + .006, oven.pos.z);
+      pool.scale.set(2.6, 2.6, 1);
+      pool.renderOrder = 1;
+      this.scene.add(pool);
+    }
   }
 
   private setupCenterConveyors(match: PieMatch): void {

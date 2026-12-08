@@ -226,7 +226,7 @@ function cornerStock(set: THREE.Group): void {
   set.add(g);
   // The camera looks from -x, so only the far corners are on screen. Stock sits there,
   // tucked against the back wall beside the prep counter.
-  for (const sx of [-1, 1]) {
+  for (const sx of [1]) {
     const x = sx * (HALF_WIDTH - .55);
     const z = -(HALF_DEPTH + 1.05);
     part(g, ballGeo, dough, x, .34, z, .42, .38, .42);
@@ -260,6 +260,43 @@ function wallShelf(set: THREE.Group): void {
 }
 
 
+function signTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 128;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = '#2a1a1f';
+  context.fillRect(0, 0, 512, 128);
+  context.strokeStyle = '#ae8056';
+  context.lineWidth = 5;
+  context.strokeRect(9, 9, 494, 110);
+  context.fillStyle = '#e9c089';
+  context.textAlign = 'center';
+  context.font = 'bold 46px Georgia, serif';
+  context.fillText('CREAM & BERRY', 256, 62);
+  context.font = '20px Georgia, serif';
+  context.fillStyle = '#c39a72';
+  context.fillText('BAKERY  ·  EST. 84', 256, 96);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+function shopSign(set: THREE.Group): void {
+  const g = new THREE.Group();
+  g.position.y = -1;
+  set.add(g);
+  // Mounted on the counter face: the wall band above it sits behind the scoreboard.
+  const x = HALF_WIDTH + .56;
+  bevel(g, brass, x, .90, 0, .05, .52, 2.72);
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.58, .44),
+    new THREE.MeshBasicMaterial({ map: signTexture() }),
+  );
+  board.position.set(x - .034, .90, 0);
+  board.rotation.y = -Math.PI / 2;
+  g.add(board);
+}
+
 export function addBakerySet(scene: THREE.Scene): void {
   setSurfaceMaps();
   const staticSet = new THREE.Group();
@@ -286,6 +323,7 @@ export function addBakerySet(scene: THREE.Scene): void {
   }
   prepCounter(staticSet);
   wallShelf(staticSet);
+  shopSign(staticSet);
   cornerStock(staticSet);
   utensilRail(staticSet, back - .285);
   pastryTunnel(staticSet, -1);

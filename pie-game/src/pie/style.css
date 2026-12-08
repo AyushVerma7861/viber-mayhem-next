@@ -64,17 +64,17 @@ button:focus-visible { outline: 2px solid #fbefc1; outline-offset: 4px; }
 
 .scoreboard {
   position: absolute; z-index: 2; top: var(--safe-top); left: 50%; transform: translateX(-50%);
-  display: grid; grid-template-columns: minmax(102px, 1fr) 76px minmax(102px, 1fr); gap: 5px;
+  display: grid; grid-template-columns: minmax(88px, 1fr) 68px minmax(88px, 1fr); gap: 4px;
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .score, .time {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  background: #331d27f0; border: 1px solid #f6dac53a; border-radius: 11px; min-height: 50px; padding: 4px 11px;
+  background: #331d27f0; border: 1px solid #f6dac53a; border-radius: 9px; min-height: 34px; padding: 2px 9px;
   box-shadow: 0 4px 12px #1c0e1548, inset 0 1px #f6dac515;
 }
 .score.cream { color: var(--cream); border-bottom: 2px solid #e59952; }
 .score.berry { color: var(--berry); border-bottom: 2px solid #b677f5; }
-.score span { display: block; font-size: 12px; font-weight: 730; }
+.score span { display: block; font-size: 10px; font-weight: 730; letter-spacing: .02em; }
 .score small { display: block; font-size: 9px; color: #f3d8bc; margin-top: 2px; white-space: nowrap; }
 .score strong { font-size: 27px; line-height: 1; }
 .time { flex-direction: column; justify-content: center; align-items: stretch; gap: 4px; text-align: center; padding-inline: 9px; }
