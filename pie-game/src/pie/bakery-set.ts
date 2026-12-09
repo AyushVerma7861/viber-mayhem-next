@@ -281,6 +281,69 @@ function signTexture(): THREE.CanvasTexture {
   return map;
 }
 
+function floorLitter(set: THREE.Group): void {
+  const g = new THREE.Group();
+  g.position.y = -1;
+  set.add(g);
+  let seed = 77123;
+  const rand = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 0xffffffff;
+  for (let i = 0; i < 46; i++) {
+    const x = (rand() * 2 - 1) * 12.5;
+    const z = (rand() * 2 - 1) * 10.5;
+    if (Math.abs(x) < HALF_WIDTH + .9 && Math.abs(z) < HALF_DEPTH + .9) continue;
+    const straw = i % 4 === 0 ? sage : dough;
+    const bit = box(g, straw, x, .012, z, .16 + rand() * .22, .012, .035 + rand() * .03);
+    bit.rotation.y = rand() * Math.PI;
+  }
+}
+
+function marginProps(set: THREE.Group): void {
+  const g = new THREE.Group();
+  g.position.y = -1;
+  set.add(g);
+  // Near side is negative x, so a bench there runs across the bottom of the frame
+  // and reads as the near edge of the room.
+  const bx = -(HALF_WIDTH + 3.35);
+  bevel(g, walnut, bx, .30, 0, 1.30, .60, 13.2);
+  bevel(g, lip, bx, .62, 0, 1.40, .07, 13.5);
+  bevel(g, brass, bx, .665, 0, 1.30, .03, 13.2);
+  for (const z of [-5.4, -2.7, 0, 2.7, 5.4]) {
+    bevel(g, walnut, bx, .02, z, 1.10, .62, .26);
+  }
+  for (const [z, kind] of [[-3.9, 'sack'], [-.6, 'jug'], [2.9, 'cloth']] as const) {
+    if (kind === 'sack') {
+      part(g, ballGeo, dough, bx, .86, z, .40, .36, .40);
+      part(g, ballGeo, dough, bx, 1.10, z, .26, .22, .26);
+    } else if (kind === 'jug') {
+      part(g, latheGeo, sage, bx, .86, z, .22, .44, .22);
+      part(g, latheGeo, brass, bx, 1.10, z, .23, .05, .23);
+    } else {
+      bevel(g, lip, bx, .69, z, .46, .06, .70);
+    }
+  }
+  // Stock bin on the far right, where the camera can see it.
+  const sx = HALF_WIDTH + 2.15;
+  bevel(g, walnut, sx, .40, 3.4, 1.15, .80, 1.15);
+  bevel(g, brass, sx, .82, 3.4, 1.20, .06, 1.20);
+  part(g, ballGeo, dough, sx, .92, 3.4, .46, .22, .46);
+  bevel(g, stone, sx, 1.02, 3.4, .30, .06, .30);
+}
+
+function wallPans(set: THREE.Group): void {
+  const g = new THREE.Group();
+  g.position.y = -1;
+  set.add(g);
+  const x = HALF_WIDTH + 2.60;
+  const clock = part(g, latheGeo, brass, x, 2.12, 4.9, .34, .05, .34);
+  clock.rotation.z = Math.PI / 2;
+  const face = part(g, latheGeo, opal, x - .04, 2.12, 4.9, .28, .03, .28);
+  face.rotation.z = Math.PI / 2;
+  for (const [dz, len, tilt] of [[-.07, .20, .5], [.05, .13, 2.2]] as const) {
+    const hand = box(g, black, x - .06, 2.12 + len * .3, 4.9 + dz, .02, len, .012);
+    hand.rotation.x = tilt;
+  }
+}
+
 function counterCat(set: THREE.Group): void {
   const g = new THREE.Group();
   g.position.y = -1;
@@ -343,6 +406,9 @@ export function addBakerySet(scene: THREE.Scene): void {
   wallShelf(staticSet);
   shopSign(staticSet);
   counterCat(staticSet);
+  floorLitter(staticSet);
+  marginProps(staticSet);
+  wallPans(staticSet);
   cornerStock(staticSet);
   utensilRail(staticSet, back - .285);
   pastryTunnel(staticSet, -1);
