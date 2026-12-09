@@ -526,7 +526,7 @@ window.addEventListener('keydown', event => {
     setPause(!paused);
   } else if (event.code === 'KeyR' && !event.repeat && (paused || match.phase === 'results')) {
     startRound();
-  } else if (event.code === 'KeyC' && !event.repeat && active()) {
+  } else if (event.code === 'KeyC' && !event.repeat && view && !needsLandscape() && !graphicsMessage) {
     cycleCamera();
   }
 });
