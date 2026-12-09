@@ -37,7 +37,14 @@ const timeFill = element('time-fill');
 const countdown = element('countdown');
 const scoreNodes = [element('cream-score'), element('berry-score')];
 const query = new URLSearchParams(location.search);
-const camera = selectCamera(query.get('camera'));
+const baseCamera = selectCamera(query.get('camera'));
+const yawQuery = Number(query.get('yaw'));
+const pitchQuery = Number(query.get('pitch'));
+const camera = {
+  ...baseCamera,
+  yaw: query.has('yaw') && Number.isFinite(yawQuery) ? yawQuery : baseCamera.yaw,
+  pitch: query.has('pitch') && Number.isFinite(pitchQuery) ? pitchQuery : baseCamera.pitch,
+};
 const seedQuery = Number(query.get('seed'));
 const fixedSeed = query.has('seed') && Number.isSafeInteger(seedQuery) ? seedQuery >>> 0 : undefined;
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
