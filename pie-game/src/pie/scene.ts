@@ -8,7 +8,7 @@ import type { ConveyorCrate, PieEvent, PieMatch, Team, Vec } from './simulation.
 import type { TeamCamera } from './team-camera.ts';
 import { VIBERS } from './vibers.ts';
 import { makeViber } from './viber-model.ts';
-import { addBakerySet } from './bakery-set.ts';
+import { addBakerySet, addMirroredKitchen } from './bakery-set.ts';
 import { ceramicGlaze, softContact, whippedCreamStamp } from './finish-textures.ts';
 import { PieSpray } from './pie-spray.ts';
 import { ballGeo, batchMeshes, bevel, box, boxGeo, latheGeo, mat, part, ring, tubeGeo } from './scene-parts.ts';
@@ -267,6 +267,7 @@ export class BakeryView {
     }
     this.setupLighting();
     addBakerySet(this.scene);
+    addMirroredKitchen(this.scene);
     this.setupArenaEnvironment();
     this.setupCenterConveyors(match);
     this.setupWallPieCounters(match);
