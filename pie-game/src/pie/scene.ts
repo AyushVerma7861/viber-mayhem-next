@@ -226,6 +226,8 @@ export class BakeryView {
   private lastRenderTime = 0;
   private readonly cameraLook = new THREE.Vector3(0, 0.88, 0);
   private readonly embers: THREE.PointLight[] = [];
+  private readonly baseCameraPos = new THREE.Vector3();
+  private shakeAmount = 0;
   private readonly aimRay = new THREE.Raycaster();
   private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
   private readonly deckCorners: THREE.Vector3[] = [];
@@ -248,6 +250,7 @@ export class BakeryView {
     this.camera.position.set(-lateral * Math.cos(yaw), this.cameraLook.y + 32 * Math.sin(pitch), lateral * Math.sin(yaw));
     this.camera.lookAt(this.cameraLook);
     this.camera.updateMatrixWorld();
+    this.baseCameraPos.copy(this.camera.position);
 
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
@@ -647,6 +650,11 @@ export class BakeryView {
     return this.aimRay.ray.intersectPlane(this.deckPlane, hit) ? { x: hit.x, z: hit.z } : undefined;
   }
 
+  /** Adds a decaying camera kick, used for impact feedback. */
+  shake(strength: number): void {
+    this.shakeAmount = Math.min(.34, this.shakeAmount + strength);
+  }
+
   aimOrigin(position: Vec): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
     const projected = new THREE.Vector3(position.x, LAUNCH_Y, position.z).project(this.camera);
@@ -682,6 +690,22 @@ export class BakeryView {
     const dt = this.lastRenderTime ? Math.min(0.1, (now - this.lastRenderTime) / 1000) : STEP;
     this.lastRenderTime = now;
     const clock = match.phase === 'lobby' ? now * .001 : (match.tick + interpolation) * STEP;
+
+    // Camera kick: decays quickly so it reads as impact, not wobble.
+    if (this.shakeAmount > .0008) {
+      this.shakeAmount *= Math.pow(.02, dt);
+      const phase = clock * 47;
+      this.camera.position.set(
+        this.baseCameraPos.x + Math.sin(phase * 1.7) * this.shakeAmount,
+        this.baseCameraPos.y + Math.cos(phase * 2.3) * this.shakeAmount * .7,
+        this.baseCameraPos.z + Math.sin(phase * 1.1) * this.shakeAmount * .5,
+      );
+      this.camera.lookAt(this.cameraLook);
+    } else if (this.shakeAmount !== 0) {
+      this.shakeAmount = 0;
+      this.camera.position.copy(this.baseCameraPos);
+      this.camera.lookAt(this.cameraLook);
+    }
 
     // Oven embers breathe so the room never sits perfectly still.
     if (!isPaused) {

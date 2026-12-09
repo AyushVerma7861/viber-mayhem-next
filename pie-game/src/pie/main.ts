@@ -177,6 +177,7 @@ if (controlsDialog && savedControl === null && !isTouch() && typeof controlsDial
   controlsDialog.showModal();
 }
 
+let hitStreak = 0;
 let pointer: { x: number; y: number } | undefined;
 let mouseThrowRequests = 0;
 canvas.addEventListener('pointermove', event => {
@@ -318,8 +319,16 @@ function consume(event: PieEvent, now: number): void {
       audio.playSplat(event.player === 0 || event.by === 0 ? .71 : .52, soundPan(event.pos));
       if (event.player === 0) {
         pendingThrow = undefined;
+        hitStreak = 0;
+        view?.shake(.22);
         message('You got splatted!');
-      } else if (event.by === 0) message('Direct hit! +1');
+      } else if (event.by === 0) {
+        hitStreak++;
+        view?.shake(.13 + Math.min(.12, hitStreak * .02));
+        message(hitStreak >= 2 ? 'Direct hit! ×' + hitStreak : 'Direct hit! +1');
+      } else {
+        view?.shake(.05);
+      }
       const card = scoreNodes[event.team].parentElement!;
       card.classList.remove('pop');
       void card.offsetWidth;

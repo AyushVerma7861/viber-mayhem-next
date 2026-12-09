@@ -281,6 +281,24 @@ function signTexture(): THREE.CanvasTexture {
   return map;
 }
 
+function counterCat(set: THREE.Group): void {
+  const g = new THREE.Group();
+  g.position.y = -1;
+  set.add(g);
+  const x = HALF_WIDTH + 1.62;
+  const z = -2.25;
+  part(g, ballGeo, black, x, .74, z, .30, .19, .19);
+  part(g, ballGeo, black, x, .89, z + .23, .15, .14, .15);
+  for (const dz of [-.06, .06]) {
+    part(g, latheGeo, black, x + dz * .6, .99, z + .23 + dz, .045, .085, .045);
+  }
+  const tail = part(g, tubeGeo, black, x, .70, z - .26, .035, .34, .035);
+  tail.rotation.x = Math.PI / 2.6;
+  for (const dz of [-.07, .07]) {
+    part(g, ballGeo, opal, x, .885, z + .30 + dz * .1, .028, .03, .028);
+  }
+}
+
 function shopSign(set: THREE.Group): void {
   const g = new THREE.Group();
   g.position.y = -1;
@@ -324,6 +342,7 @@ export function addBakerySet(scene: THREE.Scene): void {
   prepCounter(staticSet);
   wallShelf(staticSet);
   shopSign(staticSet);
+  counterCat(staticSet);
   cornerStock(staticSet);
   utensilRail(staticSet, back - .285);
   pastryTunnel(staticSet, -1);
