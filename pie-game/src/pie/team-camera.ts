@@ -3,6 +3,7 @@ import type { Vec } from './simulation.ts';
 export type TeamCamera = { id: string; pitch: number; yaw: number };
 
 const teamCameras = [
+  { id: 'isometric', pitch: 35.264, yaw: 45 },
   { id: 'team-side', pitch: 30, yaw: 16 },
   { id: 'mid', pitch: 39, yaw: 21 },
   { id: 'high', pitch: 50, yaw: 29 },

@@ -228,6 +228,8 @@ export class BakeryView {
   private readonly embers: THREE.PointLight[] = [];
   private readonly baseCameraPos = new THREE.Vector3();
   private shakeAmount = 0;
+  private readonly pools: THREE.Mesh[] = [];
+  private readonly crests: THREE.Mesh[] = [];
   private readonly aimRay = new THREE.Raycaster();
   private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
   private readonly deckCorners: THREE.Vector3[] = [];
@@ -402,6 +404,7 @@ export class BakeryView {
       crest.scale.set(4.2, 4.2, 1);
       crest.renderOrder = 1;
       this.scene.add(crest);
+      this.crests.push(crest);
     }
 
     // Warm pools make the four pie stations read as destinations.
@@ -415,6 +418,7 @@ export class BakeryView {
       pool.scale.set(2.6, 2.6, 1);
       pool.renderOrder = 1;
       this.scene.add(pool);
+      this.pools.push(pool);
     }
   }
 
@@ -705,6 +709,16 @@ export class BakeryView {
       this.shakeAmount = 0;
       this.camera.position.copy(this.baseCameraPos);
       this.camera.lookAt(this.cameraLook);
+    }
+
+    // Floor light breathes and the crests drift, so the room is never perfectly still.
+    if (!isPaused) {
+      for (const [index, pool] of this.pools.entries()) {
+        (pool.material as THREE.MeshBasicMaterial).opacity = .30 + Math.sin(clock * 1.7 + index * 1.4) * .07;
+      }
+      for (const [index, crest] of this.crests.entries()) {
+        crest.rotation.z = Math.sin(clock * .22 + index * 2.1) * .05;
+      }
     }
 
     // Oven embers breathe so the room never sits perfectly still.

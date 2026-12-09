@@ -321,6 +321,24 @@ function marginProps(set: THREE.Group): void {
       bevel(g, lip, bx, .69, z, .46, .06, .70);
     }
   }
+  // Matching bench on the other short edge so the floor is enclosed on both sides.
+  const bz = HALF_DEPTH + 3.35;
+  bevel(g, walnut, 0, .30, bz, 13.2, .60, 1.30);
+  bevel(g, lip, 0, .62, bz, 13.5, .07, 1.40);
+  bevel(g, brass, 0, .665, bz, 13.2, .03, 1.30);
+  for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) {
+    bevel(g, walnut, x, .02, bz, .26, .62, 1.10);
+  }
+  for (const [x, kind] of [[-2.6, 'sack'], [1.4, 'jug']] as const) {
+    if (kind === 'sack') {
+      part(g, ballGeo, dough, x, .86, bz, .40, .36, .40);
+      part(g, ballGeo, dough, x, 1.10, bz, .26, .22, .26);
+    } else {
+      part(g, latheGeo, sage, x, .86, bz, .22, .44, .22);
+      part(g, latheGeo, brass, x, 1.10, bz, .23, .05, .23);
+    }
+  }
+
   // Stock bin on the far right, where the camera can see it.
   const sx = HALF_WIDTH + 2.15;
   bevel(g, walnut, sx, .40, 3.4, 1.15, .80, 1.15);
@@ -343,6 +361,7 @@ function wallPans(set: THREE.Group): void {
     hand.rotation.x = tilt;
   }
 }
+
 
 function counterCat(set: THREE.Group): void {
   const g = new THREE.Group();
@@ -378,6 +397,49 @@ function shopSign(set: THREE.Group): void {
   g.add(board);
 }
 
+function sideKitchen(set: THREE.Group): void {
+  const g = new THREE.Group();
+  g.position.y = -1;
+  set.add(g);
+  // The Cream court faces open floor. This wall and its ovens mirror the far kitchen
+  // so both long edges of the arena read as the same room.
+  const wallZ = -(HALF_DEPTH + 2.95);
+  box(g, wallBase, 0, 1.62, wallZ, 18.4, 3.24, .28);
+  for (let row = 0; row < 4; row++) {
+    for (let i = 0; i < 16; i++) {
+      box(g, wallTiles[(i * 5 + row * 3) % wallTiles.length],
+        (i - 7.5) * 1.07, .44 + row * .44, wallZ + .17, 1.044, .414, .042);
+    }
+  }
+  bevel(g, walnut, 0, 3.20, wallZ + .05, 18.6, .16, .42);
+  bevel(g, mat('#e6c79a', 0, .80), 0, 2.98, wallZ + .20, 17.8, .34, .06);
+  bevel(g, brass, 0, 3.08, wallZ + .14, 18.4, .04, .10);
+  bevel(g, walnut, 0, .10, wallZ + .10, 18.4, .14, .34);
+
+  for (const x of [-4.3, 4.3]) {
+    const z = wallZ + 1.05;
+    bevel(g, black, x, -.85, z, 2.55, .28, 1.70);
+    bevel(g, enamel, x, .20, z, 2.60, 1.78, 1.62);
+    bevel(g, lip, x, 1.06, z, 2.67, .22, 1.68);
+    bevel(g, brass, x, 1.19, z, 2.53, .09, 1.60);
+    bevel(g, walnut, x, 1.25, z, 2.24, .08, 1.43);
+    bevel(g, brass, x, .15, z + .78, 2.28, 1.09, .14);
+    bevel(g, black, x, .18, z + .86, 2.04, .80, .05);
+    box(g, ember, x, .22, z + .90, 1.82, .62, .02);
+    for (const dx of [-.59, 0, .59]) {
+      part(g, latheGeo, pastry, x + dx, .10, z + .92, .14, .12, .19);
+    }
+    for (const dx of [-.7, .7]) {
+      bevel(g, black, x + dx, .72, z + .84, .15, .17, .16);
+    }
+  }
+  for (const x of [-6.4, 6.4]) {
+    part(g, latheGeo, walnut, x, .30, wallZ + 1.2, .40, .60, .40);
+    part(g, ballGeo, dough, x, .66, wallZ + 1.2, .34, .18, .34);
+  }
+}
+
+
 export function addBakerySet(scene: THREE.Scene): void {
   setSurfaceMaps();
   const staticSet = new THREE.Group();
@@ -394,6 +456,7 @@ export function addBakerySet(scene: THREE.Scene): void {
     }
   }
   bevel(staticSet, walnut, back - .101, 2.275, 0, .39, .16, 30.5);
+  bevel(staticSet, mat('#9d76c4', 0, .80), back - .215, 2.05, 0, .06, .30, 30.2);
   bevel(staticSet, brass, back - .306, 2.154, 0, .038, .035, 30.4);
   bevel(staticSet, walnut, back - .235, .216, 0, .17, .088, 30.4);
   for (const z of [-4.78, 4.78]) {
@@ -406,12 +469,12 @@ export function addBakerySet(scene: THREE.Scene): void {
   wallShelf(staticSet);
   shopSign(staticSet);
   counterCat(staticSet);
+  sideKitchen(staticSet);
   floorLitter(staticSet);
   marginProps(staticSet);
   wallPans(staticSet);
   cornerStock(staticSet);
   utensilRail(staticSet, back - .285);
-  pastryTunnel(staticSet, -1);
   // batchMeshes bakes geometry into this group's local space, so a group offset is discarded.
   // Lift the merged meshes instead, or the bakery stays a full unit below the deck.
   const before = new Set(scene.children);
