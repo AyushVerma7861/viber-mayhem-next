@@ -3,7 +3,7 @@ import chefMark from './assets/chef-mark.png?inline';
 import { BakeryView } from './scene.ts';
 import { PieSounds } from './audio.ts';
 import { DEFAULT_MUSIC_VOLUME } from './music.ts';
-import { courtDirection, selectCamera } from './team-camera.ts';
+import { CAMERA_IDS, courtDirection, selectCamera, type CameraId } from './team-camera.ts';
 import { planFrame } from './frame-clock.ts';
 import { createGameFullscreen } from './game-fullscreen.ts';
 import { coverLayoutForSeed, mixNextCoverSeed } from './round-seed.ts';
@@ -37,7 +37,10 @@ const timeFill = element('time-fill');
 const countdown = element('countdown');
 const scoreNodes = [element('cream-score'), element('berry-score')];
 const query = new URLSearchParams(location.search);
-const baseCamera = selectCamera(query.get('camera'));
+const cameraSetting = 'viber-mayhem-pie-camera';
+const savedCamera = (() => { try { return localStorage.getItem(cameraSetting); } catch { return null; } })();
+const requestedCamera = query.get('camera') ?? (CAMERA_IDS.includes(savedCamera as CameraId) ? savedCamera : 'south');
+const baseCamera = selectCamera(requestedCamera);
 const yawQuery = Number(query.get('yaw'));
 const pitchQuery = Number(query.get('pitch'));
 const camera = {
@@ -172,6 +175,13 @@ const controlsDialog = document.getElementById('controls-dialog') as HTMLDialogE
 if (controlsDialog) {
   controlsDialog.dataset.device = isTouch() ? 'touch' : 'desktop';
   controlsDialog.addEventListener('click', event => {
+    const pick = (event.target as HTMLElement).closest('[data-camera-choice]');
+    if (pick instanceof HTMLElement) {
+      try { localStorage.setItem(cameraSetting, pick.dataset.cameraChoice!); } catch { /* storage can be blocked */ }
+      // The camera is baked into the view at construction, so reload to apply it cleanly.
+      location.reload();
+      return;
+    }
     const choice = (event.target as HTMLElement).closest('[data-control-choice]');
     if (choice instanceof HTMLElement) {
       setControlMode(choice.dataset.controlChoice as ControlMode);

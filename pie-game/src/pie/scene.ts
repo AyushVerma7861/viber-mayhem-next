@@ -214,7 +214,7 @@ export class BakeryView {
   // Center Conveyor Belts & Moving Crates
   private readonly conveyorBelts: THREE.InstancedMesh[] = [];
   private readonly crateMeshes: {
-    mesh: THREE.Group; crateId: number; stamp: THREE.Mesh; rimStamp: THREE.Mesh; stampTick: number; z: number;
+    mesh: THREE.Group; crateId: number; stamp: THREE.Mesh; rimStamp: THREE.Mesh; stampTick: number; shakeTick: number; z: number;
   }[] = [];
 
   // Projectiles & Guide Arc
@@ -461,7 +461,7 @@ export class BakeryView {
       rimStamp.visible = false;
       mesh.add(stamp, rimStamp);
       this.scene.add(mesh);
-      this.crateMeshes.push({ mesh, crateId: crate.id, stamp, rimStamp, stampTick: -HZ, z: crate.z });
+      this.crateMeshes.push({ mesh, crateId: crate.id, stamp, rimStamp, stampTick: -HZ, shakeTick: -HZ, z: crate.z });
     }
   }
 
@@ -591,6 +591,7 @@ export class BakeryView {
       crate.stamp.visible = false;
       crate.rimStamp.visible = false;
       crate.stampTick = -HZ;
+      crate.shakeTick = -HZ;
     }
     for (const visual of this.piePool) {
       visual.mesh.visible = false;
@@ -608,6 +609,7 @@ export class BakeryView {
     if (onCrate) {
       const hit = this.crateMeshes.find(crate => crate.crateId === event.crateId);
       if (hit) {
+        hit.shakeTick = tick;
         const { x, z } = event.pos;
         const dx = x - event.center.x;
         const dz = z - event.center.z;
@@ -747,7 +749,11 @@ export class BakeryView {
       const visual = this.crateMeshes[crate.id];
       if (Math.abs(visual.z - crate.z) > 2) visual.stampTick = -HZ;
       visual.z = crate.z;
-      visual.mesh.position.set(crate.x, BELT_TOP_Y, crate.z);
+      // A hit crate and everything stacked on it jolt, then settle.
+      const age = match.tick - visual.shakeTick;
+      const jolt = age >= 0 && age < 16 ? Math.cos(age * 1.85) * .07 * (1 - age / 16) : 0;
+      visual.mesh.position.set(crate.x + jolt, BELT_TOP_Y + Math.abs(jolt) * .5, crate.z + jolt * .35);
+      visual.mesh.rotation.z = jolt * 1.4;
       visual.stamp.visible = match.tick - visual.stampTick < 52;
       visual.rimStamp.visible = visual.stamp.visible;
     }

@@ -296,3 +296,12 @@ kbd {
   content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background: radial-gradient(ellipse 80% 80% at 50% 46%, #00000000 56%, #170b11a8 100%);
 }
+
+/* Camera preset picker */
+.camera-row { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; flex-wrap: wrap; }
+.camera-label { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #c09a88; margin-right: 2px; }
+.camera-chip {
+  padding: 5px 11px; border-radius: 999px; border: 1px solid #f6dac535; background: #3a2029;
+  color: #f0d6c2; font: inherit; font-size: 12px; cursor: pointer; transition: background .15s, border-color .15s;
+}
+.camera-chip:hover { background: #4d2b32; border-color: #ffbe76; }
