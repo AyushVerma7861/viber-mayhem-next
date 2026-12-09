@@ -1,8 +1,9 @@
 import type { Vec } from './simulation.ts';
 
-export type TeamCamera = { id: string; pitch: number; yaw: number };
+export type TeamCamera = { id: string; pitch: number; yaw: number; dist?: number };
 
 const teamCameras = [
+  { id: 'west', pitch: 46, yaw: 0, dist: 40 },
   { id: 'south', pitch: 39, yaw: 90 },
   { id: 'team-side', pitch: 30, yaw: 16 },
   { id: 'isometric', pitch: 35.264, yaw: 45 },

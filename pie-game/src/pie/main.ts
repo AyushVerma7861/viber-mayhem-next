@@ -44,6 +44,7 @@ const camera = {
   ...baseCamera,
   yaw: query.has('yaw') && Number.isFinite(yawQuery) ? yawQuery : baseCamera.yaw,
   pitch: query.has('pitch') && Number.isFinite(pitchQuery) ? pitchQuery : baseCamera.pitch,
+  dist: query.has('dist') && Number.isFinite(Number(query.get('dist'))) ? Number(query.get('dist')) : baseCamera.dist,
 };
 const seedQuery = Number(query.get('seed'));
 const fixedSeed = query.has('seed') && Number.isSafeInteger(seedQuery) ? seedQuery >>> 0 : undefined;

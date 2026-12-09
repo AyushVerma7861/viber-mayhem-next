@@ -248,8 +248,9 @@ export class BakeryView {
     this.scene.background = new THREE.Color('#35282e');
     const pitch = this.angle.pitch * Math.PI / 180;
     const yaw = this.angle.yaw * Math.PI / 180;
-    const lateral = 32 * Math.cos(pitch);
-    this.camera.position.set(-lateral * Math.cos(yaw), this.cameraLook.y + 32 * Math.sin(pitch), lateral * Math.sin(yaw));
+    const reach = this.angle.dist ?? 32;
+    const lateral = reach * Math.cos(pitch);
+    this.camera.position.set(-lateral * Math.cos(yaw), this.cameraLook.y + reach * Math.sin(pitch), lateral * Math.sin(yaw));
     this.camera.lookAt(this.cameraLook);
     this.camera.updateMatrixWorld();
     this.baseCameraPos.copy(this.camera.position);
