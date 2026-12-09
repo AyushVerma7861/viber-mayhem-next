@@ -3,7 +3,7 @@ import chefMark from './assets/chef-mark.png?inline';
 import { BakeryView } from './scene.ts';
 import { PieSounds } from './audio.ts';
 import { DEFAULT_MUSIC_VOLUME } from './music.ts';
-import { CAMERA_IDS, courtDirection, selectCamera, type CameraId } from './team-camera.ts';
+import { CAMERA_IDS, courtDirection, selectCamera, type CameraId, type TeamCamera } from './team-camera.ts';
 import { planFrame } from './frame-clock.ts';
 import { createGameFullscreen } from './game-fullscreen.ts';
 import { coverLayoutForSeed, mixNextCoverSeed } from './round-seed.ts';
@@ -43,7 +43,7 @@ const requestedCamera = query.get('camera') ?? (CAMERA_IDS.includes(savedCamera 
 const baseCamera = selectCamera(requestedCamera);
 const yawQuery = Number(query.get('yaw'));
 const pitchQuery = Number(query.get('pitch'));
-const camera = {
+let camera: TeamCamera = {
   ...baseCamera,
   yaw: query.has('yaw') && Number.isFinite(yawQuery) ? yawQuery : baseCamera.yaw,
   pitch: query.has('pitch') && Number.isFinite(pitchQuery) ? pitchQuery : baseCamera.pitch,
@@ -109,6 +109,23 @@ try {
   console.error(error);
   graphicsMessage = 'Open Pie in the Face in a browser with WebGL 2 enabled.';
 }
+function applyCamera(id: CameraId, announce = true): void {
+  const preset = selectCamera(id);
+  camera = { ...preset };
+  view?.setAngle(camera);
+  try { localStorage.setItem(cameraSetting, id); } catch { /* storage can be blocked */ }
+  for (const chip of document.querySelectorAll<HTMLElement>('[data-camera-choice]')) {
+    chip.dataset.selected = String(chip.dataset.cameraChoice === id);
+  }
+  if (announce) message('Camera: ' + id.charAt(0).toUpperCase() + id.slice(1));
+}
+
+function cycleCamera(): void {
+  const order = CAMERA_IDS;
+  const index = order.indexOf(camera.id as CameraId);
+  applyCamera(order[(index + 1) % order.length]);
+}
+
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
   view = undefined;
@@ -177,9 +194,7 @@ if (controlsDialog) {
   controlsDialog.addEventListener('click', event => {
     const pick = (event.target as HTMLElement).closest('[data-camera-choice]');
     if (pick instanceof HTMLElement) {
-      try { localStorage.setItem(cameraSetting, pick.dataset.cameraChoice!); } catch { /* storage can be blocked */ }
-      // The camera is baked into the view at construction, so reload to apply it cleanly.
-      location.reload();
+      applyCamera(pick.dataset.cameraChoice as CameraId);
       return;
     }
     const choice = (event.target as HTMLElement).closest('[data-control-choice]');
@@ -511,6 +526,8 @@ window.addEventListener('keydown', event => {
     setPause(!paused);
   } else if (event.code === 'KeyR' && !event.repeat && (paused || match.phase === 'results')) {
     startRound();
+  } else if (event.code === 'KeyC' && !event.repeat && active()) {
+    cycleCamera();
   }
 });
 window.addEventListener('pointerdown', event => {

@@ -235,7 +235,7 @@ export class BakeryView {
   private readonly deckCorners: THREE.Vector3[] = [];
   private readonly framePoints: THREE.Vector3[] = [];
 
-  constructor(private readonly canvas: HTMLCanvasElement, match: PieMatch, private readonly angle: TeamCamera) {
+  constructor(private readonly canvas: HTMLCanvasElement, match: PieMatch, private angle: TeamCamera) {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -658,6 +658,24 @@ export class BakeryView {
     return this.aimRay.ray.intersectPlane(this.deckPlane, hit) ? { x: hit.x, z: hit.z } : undefined;
   }
 
+  /** Swaps the camera preset in place, without rebuilding the renderer. */
+  setAngle(angle: TeamCamera): void {
+    this.angle = angle;
+    const pitch = angle.pitch * Math.PI / 180;
+    const yaw = angle.yaw * Math.PI / 180;
+    const reach = angle.dist ?? 32;
+    const lateral = reach * Math.cos(pitch);
+    this.camera.position.set(
+      -lateral * Math.cos(yaw),
+      this.cameraLook.y + reach * Math.sin(pitch),
+      lateral * Math.sin(yaw),
+    );
+    this.camera.lookAt(this.cameraLook);
+    this.camera.updateMatrixWorld();
+    this.baseCameraPos.copy(this.camera.position);
+    this.resize();
+  }
+
   /** Adds a decaying camera kick, used for impact feedback. */
   shake(strength: number): void {
     this.shakeAmount = Math.min(.34, this.shakeAmount + strength);
@@ -752,8 +770,12 @@ export class BakeryView {
       // A hit crate and everything stacked on it jolt, then settle.
       const age = match.tick - visual.shakeTick;
       const jolt = age >= 0 && age < 16 ? Math.cos(age * 1.85) * .07 * (1 - age / 16) : 0;
-      visual.mesh.position.set(crate.x + jolt, BELT_TOP_Y + Math.abs(jolt) * .5, crate.z + jolt * .35);
-      visual.mesh.rotation.z = jolt * 1.4;
+      // Carts sway a little as the belt carries them, so the line never looks frozen.
+      const sway = Math.sin((crate.z + match.conveyorOffset) * 1.6) * .016;
+      const bob = Math.cos((crate.z + match.conveyorOffset) * 2.3) * .006;
+      visual.mesh.position.set(crate.x + jolt + sway, BELT_TOP_Y + Math.abs(jolt) * .5 + bob, crate.z + jolt * .35);
+      visual.mesh.rotation.z = jolt * 1.4 + sway * .9;
+      visual.mesh.rotation.x = sway * .6;
       visual.stamp.visible = match.tick - visual.stampTick < 52;
       visual.rimStamp.visible = visual.stamp.visible;
     }
