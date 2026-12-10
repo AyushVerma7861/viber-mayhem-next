@@ -84,61 +84,107 @@ function newPie(flavor?: Team): THREE.Group {
 }
 
 // 3D Bakery Crate with moving baked goods
-function createCrateMesh(spec: ConveyorCrate): THREE.Group {
-  const crate = new THREE.Group();
-  const { w, d, h, foodType } = spec;
+type CrateItem = {
+  object: THREE.Object3D; baseY: number; y: number; vy: number;
+  rz: number; rzv: number; phase: number;
+};
 
-  // Outer slatted wooden crate box
-  bevel(crate, woodLight, 0, h * 0.5, 0, w, h * 0.95, d);
-  // Corner iron brackets
+const frostingMat = mat('#ff9fb0', .12, .42);
+const crumbMat = mat('#d9a05f', 0, .58);
+
+function crateBody(w: number, d: number, h: number): THREE.Group {
+  const body = new THREE.Group();
+  // Base and corner posts
+  bevel(body, woodDark, 0, .035, 0, w, .07, d);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      box(crate, ironMat, (sx * (w - 0.06)) / 2, h * 0.5, (sz * (d - 0.06)) / 2, 0.08, h * 0.96, 0.08);
-      bevel(crate, brassMat, (sx * (w - 0.06)) / 2, h * 0.85, (sz * (d - 0.06)) / 2, 0.09, 0.14, 0.09);
+      box(body, woodLight, (sx * (w - .09)) / 2, h * .5, (sz * (d - .09)) / 2, .09, h, .09);
+      bevel(body, ironMat, (sx * (w - .09)) / 2, h * .93, (sz * (d - .09)) / 2, .10, .06, .10);
     }
   }
-  // Metal side handles
-  for (const sx of [-1, 1]) {
-    bevel(crate, ironMat, (sx * w) / 2, h * 0.65, 0, 0.04, 0.12, 0.38);
+  // Horizontal slats with real gaps, so the cart reads as a crate and not a block
+  for (const level of [.22, .52, .82]) {
+    for (const sz of [-1, 1]) {
+      bevel(body, woodLight, 0, h * level, sz * d / 2, w - .10, h * .20, .05);
+    }
+    for (const sx of [-1, 1]) {
+      bevel(body, woodLight, sx * w / 2, h * level, 0, .05, h * .20, d - .10);
+    }
   }
+  // Brass rim and a small maker's plate
+  for (const sz of [-1, 1]) bevel(body, brassMat, 0, h * .97, sz * d / 2, w - .06, .035, .045);
+  for (const sx of [-1, 1]) bevel(body, brassMat, sx * w / 2, h * .97, 0, .045, .035, d - .06);
+  bevel(body, brassMat, 0, h * .62, d / 2 + .012, w * .38, h * .16, .02);
+  // Iron carry handles
+  for (const sx of [-1, 1]) {
+    box(body, ironMat, sx * (w / 2 + .025), h * .66, 0, .05, .05, .30);
+    for (const dz of [-.15, .15]) box(body, ironMat, sx * (w / 2 + .012), h * .60, dz, .03, .13, .04);
+  }
+  return body;
+}
 
-  // Baked Goods sitting inside the crate
-  const goods = new THREE.Group();
-  goods.name = 'goods';
+function crateGoods(w: number, d: number, h: number, foodType: number): CrateItem[] {
+  const items: CrateItem[] = [];
+  const add = (object: THREE.Object3D, x: number, z: number, baseY: number, phase: number) => {
+    object.position.set(x, baseY, z);
+    items.push({ object, baseY, y: 0, vy: 0, rz: 0, rzv: 0, phase });
+  };
+
   if (foodType === 0) {
-    // Golden Croissants
-    for (const [x, z, rot] of [
-      [-0.18, -0.4, 0.3], [0.18, -0.2, -0.4],
-      [-0.15, 0.2, 0.5], [0.16, 0.45, -0.2],
-    ]) {
-      const c = part(goods, latheGeo, crustMat, x, h * 0.98, z, 0.22, 0.08, 0.14);
-      c.rotation.y = rot;
+    // Croissants: crescent body plus two tapered horns
+    for (const [x, z, rot] of [[-.16, -.26, .4], [.17, -.13, -.5], [-.13, .14, .9], [.15, .28, -.2]] as const) {
+      const g = new THREE.Group();
+      const body = part(g, latheGeo, crustMat, 0, 0, 0, .21, .085, .13);
+      body.rotation.z = .06;
+      for (const sx of [-1, 1]) {
+        const horn = part(g, latheGeo, crumbMat, sx * .15, -.012, 0, .075, .06, .085);
+        horn.rotation.z = sx * .7;
+      }
+      g.rotation.y = rot;
+      add(g, x, z, h - .005, rot * 3);
     }
   } else if (foodType === 1) {
-    // French Baguettes
-    for (const [x, rot] of [[-0.2, 0.15], [0, -0.1], [0.2, 0.2]]) {
-      const b = part(goods, tubeGeo, crustMat, x, h * 1.02, 0, 0.11, d * 0.75, 0.11);
-      b.rotation.x = Math.PI / 2;
-      b.rotation.z = rot;
+    // Baguettes: scored loaves lying across the cart
+    for (const [z, rot] of [[-.20, .10], [0, -.08], [.20, .14]] as const) {
+      const g = new THREE.Group();
+      const loaf = part(g, tubeGeo, crustMat, 0, 0, 0, .078, d * .72, .078);
+      loaf.rotation.x = Math.PI / 2;
+      for (const dz of [-.15, 0, .15]) {
+        const score = box(g, crumbMat, 0, .075, dz, .035, .022, .10);
+        score.rotation.y = .5;
+      }
+      g.rotation.z = rot;
+      add(g, 0, z, h - .010, rot * 8);
     }
   } else if (foodType === 2) {
-    // Frosted Pink Cupcakes
-    for (let row = -1; row <= 1; row++) {
-      for (let col = -1; col <= 1; col += 2) {
-        part(goods, tubeGeo, crustMat, col * 0.2, h * 0.95, row * 0.45, 0.13, 0.12, 0.13);
-        part(goods, ballGeo, mat('#ff8fa3', 0.1, 0.4), col * 0.2, h * 1.05, row * 0.45, 0.12, 0.10, 0.12);
-      }
+    // Cupcakes: pleated case plus a domed frosting swirl
+    for (const [x, z] of [[-.17, -.24], [.16, -.20], [-.15, .22], [.17, .24]] as const) {
+      const g = new THREE.Group();
+      part(g, latheGeo, crustMat, 0, 0, 0, .13, .11, .13);
+      part(g, latheGeo, frostingMat, 0, .085, 0, .115, .09, .115);
+      part(g, ballGeo, frostingMat, 0, .145, 0, .062, .05, .062);
+      add(g, x, z, h - .020, x * 14 + z * 9);
     }
   } else {
-    // Sourdough Bread Boules
-    for (const [x, z] of [[-0.18, -0.35], [0.18, -0.3], [-0.15, 0.35], [0.18, 0.32]]) {
-      part(goods, ballGeo, mat('#df934e', 0, 0.65), x, h * 0.98, z, 0.20, 0.14, 0.20);
+    // Boules: round loaves with a flour dusting and a slash
+    for (const [x, z] of [[-.16, -.22], [.17, -.18], [-.14, .21], [.16, .23]] as const) {
+      const g = new THREE.Group();
+      part(g, ballGeo, crustMat, 0, 0, 0, .19, .14, .19);
+      const slash = box(g, crumbMat, 0, .105, 0, .16, .022, .035);
+      slash.rotation.y = .6;
+      add(g, x, z, h - .025, x * 11 + z * 7);
     }
   }
-  crate.add(goods);
-  const mesh = new THREE.Group();
-  batchMeshes(crate, mesh);
-  return mesh;
+  return items;
+}
+
+function createCrate(spec: ConveyorCrate): { group: THREE.Group; items: CrateItem[] } {
+  const { w, d, h, foodType } = spec;
+  const group = new THREE.Group();
+  batchMeshes(crateBody(w, d, h), group);
+  const items = crateGoods(w, d, h, foodType);
+  for (const item of items) group.add(item.object);
+  return { group, items };
 }
 
 let emblemTexture: THREE.CanvasTexture | undefined;
@@ -215,7 +261,7 @@ export class BakeryView {
   // Center Conveyor Belts & Moving Crates
   private readonly conveyorBelts: THREE.InstancedMesh[] = [];
   private readonly crateMeshes: {
-    mesh: THREE.Group; goods: THREE.Object3D; crateId: number; stamp: THREE.Mesh; rimStamp: THREE.Mesh; stampTick: number; shakeTick: number; z: number;
+    mesh: THREE.Group; items: CrateItem[]; crateId: number; stamp: THREE.Mesh; rimStamp: THREE.Mesh; stampTick: number; shakeTick: number; z: number;
     tilt: number; tiltVel: number; goodsY: number; goodsVel: number; lastZ: number;
   }[] = [];
 
@@ -452,7 +498,8 @@ export class BakeryView {
     batchMeshes(center, this.scene);
 
     for (const crate of match.crates) {
-      const mesh = createCrateMesh(crate);
+      const built = createCrate(crate);
+      const mesh = built.group;
       mesh.position.set(crate.x, BELT_TOP_Y, crate.z);
       const stamp = new THREE.Mesh(this.splatPlane, this.splatMat);
       stamp.scale.set(.63, .54, 1);
@@ -464,7 +511,7 @@ export class BakeryView {
       mesh.add(stamp, rimStamp);
       this.scene.add(mesh);
       this.crateMeshes.push({
-        mesh, goods: mesh.getObjectByName('goods') ?? mesh, crateId: crate.id, stamp, rimStamp,
+        mesh, items: built.items, crateId: crate.id, stamp, rimStamp,
         stampTick: -HZ, shakeTick: -HZ, z: crate.z, tilt: 0, tiltVel: 0, goodsY: 0, goodsVel: 0, lastZ: crate.z,
       });
     }
@@ -616,7 +663,11 @@ export class BakeryView {
       if (hit) {
         hit.shakeTick = tick;
         hit.tiltVel += 7.4;
-        hit.goodsVel += 3.6;
+        hit.items.forEach((item, index) => {
+          const kick = .85 + (index % 3) * .30;
+          item.vy += kick;
+          item.rzv += (index % 2 === 0 ? 1 : -1) * kick * .7;
+        });
         const { x, z } = event.pos;
         const dx = x - event.center.x;
         const dz = z - event.center.z;
@@ -790,13 +841,19 @@ export class BakeryView {
       visual.tilt += visual.tiltVel * dt;
       visual.tilt = THREE.MathUtils.clamp(visual.tilt, -.42, .42);
 
-      // The load lags the cart: it swings later and further, then settles.
-      visual.goodsVel += (-56 * visual.goodsY - 3.1 * visual.goodsVel) * dt;
-      visual.goodsY += visual.goodsVel * dt;
-      visual.goodsY = THREE.MathUtils.clamp(visual.goodsY, -.05, .05);
-      visual.goods.rotation.z = -visual.tilt * 1.75;
-      visual.goods.rotation.x = visual.tilt * .45;
-      visual.goods.position.y = visual.goodsY;
+      // Every item rides its own spring, so the load scatters and settles unevenly.
+      for (const item of visual.items) {
+        item.vy += (-72 * item.y - 4.0 * item.vy) * dt;
+        item.y += item.vy * dt;
+        item.y = THREE.MathUtils.clamp(item.y, -.035, .09);
+        item.rzv += (-64 * item.rz - 3.2 * item.rzv) * dt;
+        item.rz += item.rzv * dt;
+        item.rz = THREE.MathUtils.clamp(item.rz, -.5, .5);
+        const idle = Math.sin(clock * 1.9 + item.phase) * .0035;
+        item.object.position.y = item.baseY + item.y + idle;
+        item.object.rotation.z = item.rz - visual.tilt * 1.35;
+        item.object.rotation.x = visual.tilt * .3;
+      }
 
       const bob = Math.cos((crate.z + match.conveyorOffset) * 2.3) * .006;
       visual.mesh.position.set(crate.x + jolt, BELT_TOP_Y + Math.abs(jolt) * .5 + bob, crate.z + jolt * .35);
