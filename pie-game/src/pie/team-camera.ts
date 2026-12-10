@@ -3,9 +3,9 @@ import type { Vec } from './simulation.ts';
 export type TeamCamera = { id: string; pitch: number; yaw: number; dist?: number };
 
 const teamCameras = [
-  { id: 'south', pitch: 32, yaw: 90, dist: 36 },
-  { id: 'north', pitch: 32, yaw: 270, dist: 36 },
-  { id: 'west', pitch: 24, yaw: 0, dist: 46 },
+  { id: 'south', pitch: 28, yaw: 90, dist: 38 },
+  { id: 'north', pitch: 28, yaw: 270, dist: 38 },
+  { id: 'west', pitch: 28, yaw: 0, dist: 46 },
   { id: 'isometric', pitch: 35.264, yaw: 45 },
   { id: 'team-side', pitch: 30, yaw: 16 },
 ] as const;
