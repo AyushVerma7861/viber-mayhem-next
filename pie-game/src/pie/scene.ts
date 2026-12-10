@@ -888,14 +888,13 @@ export class BakeryView {
       const age = match.tick - visual.shakeTick;
       const jolt = age >= 0 && age < 16 ? Math.cos(age * 1.85) * .07 * (1 - age / 16) : 0;
 
-      // Spring-damper swing: the cart leans against the belt's motion, then rocks back
-      // and overshoots. Underdamped on purpose — the wobble is the joke.
+      // A cart rides upright. Only impacts should tip it, so the rest target stays flat:
+      // tying lean to belt speed left every cart permanently tilted while the belt ran.
       const beltSpeed = (crate.z - visual.lastZ) / Math.max(dt, .0001);
       visual.lastZ = crate.z;
-      const lean = THREE.MathUtils.clamp(-beltSpeed * .028, -.20, .20)
-        + Math.sin((crate.z + match.conveyorOffset) * 1.7) * .012;
-      const stiffness = 78;
-      const damping = 3.6;
+      const lean = Math.sin((crate.z + match.conveyorOffset) * 1.1) * .004;
+      const stiffness = 92;
+      const damping = 6.2;
       visual.tiltVel += (-stiffness * (visual.tilt - lean) - damping * visual.tiltVel) * dt;
       visual.tilt += visual.tiltVel * dt;
       visual.tilt = THREE.MathUtils.clamp(visual.tilt, -.42, .42);
@@ -914,10 +913,10 @@ export class BakeryView {
         item.object.rotation.x = visual.tilt * .3;
       }
 
-      const bob = Math.cos((crate.z + match.conveyorOffset) * 2.3) * .006;
-      visual.mesh.position.set(crate.x + jolt, BELT_TOP_Y + Math.abs(jolt) * .5 + bob, crate.z + jolt * .35);
-      visual.mesh.rotation.z = visual.tilt + jolt * 1.4;
-      visual.mesh.rotation.x = visual.tilt * .5;
+      // Seat the base into the treads so no light shows underneath, and keep the ride flat.
+      visual.mesh.position.set(crate.x + jolt, BELT_TOP_Y - .006 + Math.abs(jolt) * .4, crate.z + jolt * .3);
+      visual.mesh.rotation.z = visual.tilt + jolt * 1.2;
+      visual.mesh.rotation.x = visual.tilt * .35;
       visual.stamp.visible = match.tick - visual.stampTick < 52;
       visual.rimStamp.visible = visual.stamp.visible;
     }
