@@ -3,15 +3,11 @@ import type { Vec } from './simulation.ts';
 export type TeamCamera = { id: string; pitch: number; yaw: number; dist?: number };
 
 const teamCameras = [
-  { id: 'south', pitch: 28, yaw: 90, dist: 38 },
-  { id: 'north', pitch: 28, yaw: 270, dist: 38 },
-  { id: 'west', pitch: 28, yaw: 0, dist: 46 },
-  { id: 'isometric', pitch: 35.264, yaw: 45 },
-  { id: 'team-side', pitch: 30, yaw: 16 },
+  { id: 'west', pitch: 21, yaw: 0, dist: 46 },
 ] as const;
 const radians = Math.PI / 180;
 
-export const CAMERA_IDS = ['south', 'north', 'west'] as const;
+export const CAMERA_IDS = ['west'] as const;
 export type CameraId = typeof CAMERA_IDS[number];
 
 export function selectCamera(id: string | null): TeamCamera {
