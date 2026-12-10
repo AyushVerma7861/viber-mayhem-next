@@ -10,10 +10,10 @@ export const HIT_GRACE_TICKS = HIT_STUN_TICKS + 36;
 export const PLAYER_RADIUS = 0.62;
 export const HALF_WIDTH = 8.47;
 export const HALF_DEPTH = 7.37;
-export const RAIL_HALF_WIDTH = 1.15;
+export const RAIL_HALF_WIDTH = 1.38;
 export const FLOOR_Y = 0.044;
 export const COVER_HEIGHT = 1.35;
-export const CRATE_WIDTH = 0.82;
+export const CRATE_WIDTH = 1.15;
 export const CRATE_DEPTH = 1.42;
 export const CRATE_HEIGHT = 0.70;
 export const BELT_TOP_Y = 0.34;
@@ -357,11 +357,11 @@ export class PieMatch {
     // 4 Moving Conveyor Crates in the center
     this.crates = [
       // Left lane (x = -0.68, moves down)
-      { id: 0, lane: 0, x: -0.56, z: -4.1, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 0 },
-      { id: 1, lane: 0, x: -0.56, z: 2.3, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 1 },
+      { id: 0, lane: 0, x: -0.70, z: -4.1, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 0 },
+      { id: 1, lane: 0, x: -0.70, z: 2.3, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 1 },
       // Right lane (x = +0.68, moves up)
-      { id: 2, lane: 1, x: 0.56, z: -2.3, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 2 },
-      { id: 3, lane: 1, x: 0.56, z: 4.1, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 3 },
+      { id: 2, lane: 1, x: 0.70, z: -2.3, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 2 },
+      { id: 3, lane: 1, x: 0.70, z: 4.1, w: CRATE_WIDTH, d: CRATE_DEPTH, h: CRATE_HEIGHT, foodType: 3 },
     ];
     if (this.coverLayout === 'shifted') {
       const edge = HALF_DEPTH + .9;
