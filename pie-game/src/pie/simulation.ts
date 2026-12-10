@@ -8,8 +8,8 @@ export const PIE_REFILL_TICKS = 180; // 3 seconds to bake/respawn
 export const HIT_STUN_TICKS = 84;
 export const HIT_GRACE_TICKS = HIT_STUN_TICKS + 36;
 export const PLAYER_RADIUS = 0.62;
-export const HALF_WIDTH = 7.7;
-export const HALF_DEPTH = 6.7;
+export const HALF_WIDTH = 8.47;
+export const HALF_DEPTH = 7.37;
 export const RAIL_HALF_WIDTH = 1.15;
 export const FLOOR_Y = 0.044;
 export const COVER_HEIGHT = 1.35;
@@ -50,8 +50,8 @@ export const TEAMS = [
 
 // Inset corner stations leave turning room beside the court boundary.
 const leftStations: readonly Vec[] = [
-  { x: -6.9, z: -4.8 }, { x: -6.9, z: -2.05 },
-  { x: -6.9, z: 2.05 }, { x: -6.9, z: 4.8 },
+  { x: -7.59, z: -5.28 }, { x: -7.59, z: -2.26 },
+  { x: -7.59, z: 2.26 }, { x: -7.59, z: 5.28 },
 ];
 export const OVEN_SPOTS: readonly Vec[] = [...leftStations, ...leftStations.map(p => ({ x: -p.x, z: p.z }))];
 
@@ -73,8 +73,8 @@ export const COVERS = [
 ] as const;
 
 export const SPAWNS: readonly Vec[] = [
-  { x: -4.65, z: 1.62 },
-  { x: -4.65, z: -1.62 },
+  { x: -5.12, z: 1.78 },
+  { x: -5.12, z: -1.78 },
   { x: 4.65, z: 1.62 },
   { x: 4.65, z: -1.62 },
 ];

@@ -667,7 +667,7 @@ export class BakeryView {
     // One camera now, so fit the actual projected arena for a tight frame.
     // The aspect cap still stops fullscreen on a wide monitor from zooming in.
     const fitAspect = Math.min(aspect, 1.6);
-    const halfHeight = Math.max(size.y / (2 * .80), size.x / (2 * fitAspect * .86));
+    const halfHeight = Math.max(size.y / (2 * .74), size.x / (2 * fitAspect * .80));
     this.camera.left = center.x - halfHeight * aspect;
     this.camera.right = center.x + halfHeight * aspect;
     this.camera.top = center.y + halfHeight * 1.05;
