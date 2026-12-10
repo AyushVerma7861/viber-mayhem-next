@@ -40,9 +40,14 @@ const query = new URLSearchParams(location.search);
 const cameraSetting = 'viber-mayhem-pie-camera';
 const savedCamera = (() => { try { return localStorage.getItem(cameraSetting); } catch { return null; } })();
 const requestedCamera = query.get('camera') ?? (CAMERA_IDS.includes(savedCamera as CameraId) ? savedCamera : 'south');
-const baseCamera = selectCamera(requestedCamera);
 const yawQuery = Number(query.get('yaw'));
 const pitchQuery = Number(query.get('pitch'));
+const tiltSetting = 'viber-mayhem-pie-tilt';
+const savedTilt = (() => { try { return Number(localStorage.getItem(tiltSetting)); } catch { return NaN; } })();
+const pitchOverride = query.has('pitch') && Number.isFinite(pitchQuery)
+  ? pitchQuery
+  : (Number.isFinite(savedTilt) && savedTilt > 0 ? savedTilt : 24);
+const baseCamera = { ...selectCamera(requestedCamera), pitch: pitchOverride };
 let camera: TeamCamera = {
   ...baseCamera,
   yaw: query.has('yaw') && Number.isFinite(yawQuery) ? yawQuery : baseCamera.yaw,
@@ -192,6 +197,15 @@ const controlsDialog = document.getElementById('controls-dialog') as HTMLDialogE
 if (controlsDialog) {
   controlsDialog.dataset.device = isTouch() ? 'touch' : 'desktop';
   controlsDialog.addEventListener('click', event => {
+    const tilt = (event.target as HTMLElement).closest('[data-tilt-choice]');
+    if (tilt instanceof HTMLElement) {
+      const value = Number(tilt.dataset.tiltChoice);
+      try { localStorage.setItem(tiltSetting, String(value)); } catch { /* storage can be blocked */ }
+      camera = { ...camera, pitch: value };
+      view?.setAngle(camera);
+      message('Camera tilt: ' + value + '°');
+      return;
+    }
     const pick = (event.target as HTMLElement).closest('[data-camera-choice]');
     if (pick instanceof HTMLElement) {
       applyCamera(pick.dataset.cameraChoice as CameraId);
