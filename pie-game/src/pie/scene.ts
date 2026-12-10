@@ -104,6 +104,7 @@ function createCrateMesh(spec: ConveyorCrate): THREE.Group {
 
   // Baked Goods sitting inside the crate
   const goods = new THREE.Group();
+  goods.name = 'goods';
   if (foodType === 0) {
     // Golden Croissants
     for (const [x, z, rot] of [
@@ -214,7 +215,8 @@ export class BakeryView {
   // Center Conveyor Belts & Moving Crates
   private readonly conveyorBelts: THREE.InstancedMesh[] = [];
   private readonly crateMeshes: {
-    mesh: THREE.Group; crateId: number; stamp: THREE.Mesh; rimStamp: THREE.Mesh; stampTick: number; shakeTick: number; z: number;
+    mesh: THREE.Group; goods: THREE.Object3D; crateId: number; stamp: THREE.Mesh; rimStamp: THREE.Mesh; stampTick: number; shakeTick: number; z: number;
+    tilt: number; tiltVel: number; goodsY: number; goodsVel: number; lastZ: number;
   }[] = [];
 
   // Projectiles & Guide Arc
@@ -461,7 +463,10 @@ export class BakeryView {
       rimStamp.visible = false;
       mesh.add(stamp, rimStamp);
       this.scene.add(mesh);
-      this.crateMeshes.push({ mesh, crateId: crate.id, stamp, rimStamp, stampTick: -HZ, shakeTick: -HZ, z: crate.z });
+      this.crateMeshes.push({
+        mesh, goods: mesh.getObjectByName('goods') ?? mesh, crateId: crate.id, stamp, rimStamp,
+        stampTick: -HZ, shakeTick: -HZ, z: crate.z, tilt: 0, tiltVel: 0, goodsY: 0, goodsVel: 0, lastZ: crate.z,
+      });
     }
   }
 
@@ -610,6 +615,8 @@ export class BakeryView {
       const hit = this.crateMeshes.find(crate => crate.crateId === event.crateId);
       if (hit) {
         hit.shakeTick = tick;
+        hit.tiltVel += 7.4;
+        hit.goodsVel += 3.6;
         const { x, z } = event.pos;
         const dx = x - event.center.x;
         const dz = z - event.center.z;
@@ -770,12 +777,31 @@ export class BakeryView {
       // A hit crate and everything stacked on it jolt, then settle.
       const age = match.tick - visual.shakeTick;
       const jolt = age >= 0 && age < 16 ? Math.cos(age * 1.85) * .07 * (1 - age / 16) : 0;
-      // Carts sway a little as the belt carries them, so the line never looks frozen.
-      const sway = Math.sin((crate.z + match.conveyorOffset) * 1.6) * .016;
+
+      // Spring-damper swing: the cart leans against the belt's motion, then rocks back
+      // and overshoots. Underdamped on purpose — the wobble is the joke.
+      const beltSpeed = (crate.z - visual.lastZ) / Math.max(dt, .0001);
+      visual.lastZ = crate.z;
+      const lean = THREE.MathUtils.clamp(-beltSpeed * .028, -.20, .20)
+        + Math.sin((crate.z + match.conveyorOffset) * 1.7) * .012;
+      const stiffness = 78;
+      const damping = 3.6;
+      visual.tiltVel += (-stiffness * (visual.tilt - lean) - damping * visual.tiltVel) * dt;
+      visual.tilt += visual.tiltVel * dt;
+      visual.tilt = THREE.MathUtils.clamp(visual.tilt, -.42, .42);
+
+      // The load lags the cart: it swings later and further, then settles.
+      visual.goodsVel += (-56 * visual.goodsY - 3.1 * visual.goodsVel) * dt;
+      visual.goodsY += visual.goodsVel * dt;
+      visual.goodsY = THREE.MathUtils.clamp(visual.goodsY, -.05, .05);
+      visual.goods.rotation.z = -visual.tilt * 1.75;
+      visual.goods.rotation.x = visual.tilt * .45;
+      visual.goods.position.y = visual.goodsY;
+
       const bob = Math.cos((crate.z + match.conveyorOffset) * 2.3) * .006;
-      visual.mesh.position.set(crate.x + jolt + sway, BELT_TOP_Y + Math.abs(jolt) * .5 + bob, crate.z + jolt * .35);
-      visual.mesh.rotation.z = jolt * 1.4 + sway * .9;
-      visual.mesh.rotation.x = sway * .6;
+      visual.mesh.position.set(crate.x + jolt, BELT_TOP_Y + Math.abs(jolt) * .5 + bob, crate.z + jolt * .35);
+      visual.mesh.rotation.z = visual.tilt + jolt * 1.4;
+      visual.mesh.rotation.x = visual.tilt * .5;
       visual.stamp.visible = match.tick - visual.stampTick < 52;
       visual.rimStamp.visible = visual.stamp.visible;
     }
