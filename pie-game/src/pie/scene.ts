@@ -321,6 +321,7 @@ export class BakeryView {
   private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
   private readonly deckCorners: THREE.Vector3[] = [];
   private readonly framePoints: THREE.Vector3[] = [];
+  private frameRadius = 10;
 
   constructor(private readonly canvas: HTMLCanvasElement, match: PieMatch, private angle: TeamCamera) {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -349,6 +350,7 @@ export class BakeryView {
       }
     }
     this.framePoints.push(...this.deckCorners);
+    this.frameRadius = this.framePoints.reduce((max, point) => Math.max(max, Math.hypot(point.x, point.z)), 0);
 
     for (const tile of [tileA, tileTeamA, tileTeamB]) {
       tile.map = this.glaze;
@@ -658,7 +660,14 @@ export class BakeryView {
       point.clone().applyMatrix4(this.camera.matrixWorldInverse)));
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
-    const halfHeight = Math.max(size.y / (2 * .85), size.x / (2 * aspect * .94));
+    // Fit the arena's true radius, not its projected box: the box changes with yaw,
+    // which made each camera preset zoom differently.
+    // Clamp the aspect so going fullscreen on a wide monitor adds side margin
+    // instead of zooming the arena in.
+    // Lock the fit to a 16:10 baseline so fullscreen on a wide monitor reveals
+    // side margin instead of zooming the arena in.
+    const fitAspect = Math.min(aspect, 1.6);
+    const halfHeight = Math.max(size.y / (2 * .96), this.frameRadius / (fitAspect * 1.06));
     this.camera.left = center.x - halfHeight * aspect;
     this.camera.right = center.x + halfHeight * aspect;
     this.camera.top = center.y + halfHeight * 1.05;
