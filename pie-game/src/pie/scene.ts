@@ -89,7 +89,14 @@ type CrateItem = {
   rz: number; rzv: number; phase: number;
 };
 
-const frostingMat = mat('#ff9fb0', .12, .42);
+const frostingMat = mat('#ffa8b8', .12, .42);
+const croissantMat = mat('#c1802f', 0, .48);
+const croissantLight = mat('#e0a75c', 0, .52);
+const baguetteMat = mat('#e2ba79', 0, .56);
+const scoreMat = mat('#a46c36', 0, .60);
+const cupcakeCaseMat = mat('#f2e6d4', 0, .72);
+const bouleMat = mat('#8f5327', 0, .60);
+const flourMat = mat('#eed9b4', 0, .82);
 const crumbMat = mat('#d9a05f', 0, .58);
 
 function crateBody(w: number, d: number, h: number): THREE.Group {
@@ -125,58 +132,89 @@ function crateBody(w: number, d: number, h: number): THREE.Group {
 
 function crateGoods(w: number, d: number, h: number, foodType: number): CrateItem[] {
   const items: CrateItem[] = [];
+  // Merge each item's parts so a four-item cart stays a handful of draw calls,
+  // while the item itself remains a separate object that can move.
+  const bake = (group: THREE.Group): THREE.Group => {
+    const merged = new THREE.Group();
+    batchMeshes(group, merged);
+    group.clear();
+    for (const child of [...merged.children]) group.add(child);
+    return group;
+  };
   const add = (object: THREE.Object3D, x: number, z: number, baseY: number, phase: number) => {
     object.position.set(x, baseY, z);
     items.push({ object, baseY, y: 0, vy: 0, rz: 0, rzv: 0, phase });
   };
 
   if (foodType === 0) {
-    // Croissants: crescent body plus two tapered horns
-    for (const [x, z, rot] of [[-.16, -.26, .4], [.17, -.13, -.5], [-.13, .14, .9], [.15, .28, -.2]] as const) {
+    // Croissant: a crescent built from five tapering segments, so the silhouette
+    // curls at the tips instead of reading as a flat disc.
+    for (const [x, z, rot] of [[-.16, -.30, .35], [.17, -.10, -.55], [-.14, .12, .95], [.16, .32, -.25]] as const) {
       const g = new THREE.Group();
-      const body = part(g, latheGeo, crustMat, 0, 0, 0, .21, .085, .13);
-      body.rotation.z = .06;
-      for (const sx of [-1, 1]) {
-        const horn = part(g, latheGeo, crumbMat, sx * .15, -.012, 0, .075, .06, .085);
-        horn.rotation.z = sx * .7;
+      for (let i = 0; i < 5; i++) {
+        const t = (i - 2) / 2;
+        const angle = t * .95;
+        const radius = .048 + .030 * (1 - Math.abs(t));
+        part(g, ballGeo, i % 2 === 0 ? croissantMat : croissantLight,
+          Math.sin(angle) * .112, (1 - Math.cos(angle)) * .112,
+          0, radius, radius * .78, radius * .92);
       }
-      g.rotation.y = rot;
-      add(g, x, z, h - .005, rot * 3);
+      bake(g);
+      g.rotation.x = -Math.PI / 2;
+      g.rotation.z = rot;
+      add(g, x, z, h - .020, rot * 3);
     }
   } else if (foodType === 1) {
-    // Baguettes: scored loaves lying across the cart
-    for (const [z, rot] of [[-.20, .10], [0, -.08], [.20, .14]] as const) {
+    // Baguette: long, slim, tapered ends and five diagonal slashes.
+    for (const [x, rot] of [[-.22, .05], [0, -.04], [.22, .06]] as const) {
       const g = new THREE.Group();
-      const loaf = part(g, tubeGeo, crustMat, 0, 0, 0, .078, d * .72, .078);
+      const loaf = part(g, tubeGeo, baguetteMat, 0, 0, 0, .068, .96, .068);
       loaf.rotation.x = Math.PI / 2;
-      for (const dz of [-.15, 0, .15]) {
-        const score = box(g, crumbMat, 0, .075, dz, .035, .022, .10);
-        score.rotation.y = .5;
+      for (const dz of [-.48, .48]) {
+        const tip = part(g, ballGeo, baguetteMat, 0, 0, dz, .068, .045, .045);
+        tip.rotation.x = Math.PI / 2;
       }
+      for (const dz of [-.30, -.15, 0, .15, .30]) {
+        const score = box(g, scoreMat, 0, .052, dz, .022, .028, .085);
+        score.rotation.y = .7;
+      }
+      bake(g);
       g.rotation.z = rot;
-      add(g, 0, z, h - .010, rot * 8);
+      add(g, x, 0, h - .015, rot * 20);
     }
   } else if (foodType === 2) {
-    // Cupcakes: pleated case plus a domed frosting swirl
-    for (const [x, z] of [[-.17, -.24], [.16, -.20], [-.15, .22], [.17, .24]] as const) {
+    // Cupcake: pale fluted case, stacked frosting swirl, cherry on top.
+    for (const [x, z] of [[-.17, -.32], [.16, -.30], [-.15, .30], [.17, .32]] as const) {
       const g = new THREE.Group();
-      part(g, latheGeo, crustMat, 0, 0, 0, .13, .11, .13);
-      part(g, latheGeo, frostingMat, 0, .085, 0, .115, .09, .115);
-      part(g, ballGeo, frostingMat, 0, .145, 0, .062, .05, .062);
-      add(g, x, z, h - .020, x * 14 + z * 9);
+      part(g, tubeGeo, cupcakeCaseMat, 0, 0, 0, .098, .115, .098);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        box(g, cupcakeCaseMat, Math.cos(a) * .098, 0, Math.sin(a) * .098, .022, .112, .022).rotation.y = a;
+      }
+      part(g, ballGeo, frostingMat, 0, .088, 0, .100, .070, .100);
+      part(g, ballGeo, frostingMat, .012, .140, -.010, .072, .055, .072);
+      part(g, ballGeo, frostingMat, -.008, .176, .006, .046, .040, .046);
+      part(g, ballGeo, cherryMat, 0, .212, 0, .030, .030, .030);
+      bake(g);
+      add(g, x, z, h - .035, x * 14 + z * 9);
     }
   } else {
-    // Boules: round loaves with a flour dusting and a slash
-    for (const [x, z] of [[-.16, -.22], [.17, -.18], [-.14, .21], [.16, .23]] as const) {
+    // Boule: squat dark crust, flour dusting, crossed scoring.
+    for (const [x, z] of [[-.16, -.30], [.17, -.28], [-.14, .29], [.16, .31]] as const) {
       const g = new THREE.Group();
-      part(g, ballGeo, crustMat, 0, 0, 0, .19, .14, .19);
-      const slash = box(g, crumbMat, 0, .105, 0, .16, .022, .035);
-      slash.rotation.y = .6;
-      add(g, x, z, h - .025, x * 11 + z * 7);
+      part(g, ballGeo, bouleMat, 0, 0, 0, .185, .135, .185);
+      part(g, ballGeo, flourMat, 0, .085, 0, .130, .028, .130);
+      const a = box(g, scoreMat, 0, .108, 0, .190, .020, .028);
+      a.rotation.y = .55;
+      const b = box(g, scoreMat, 0, .108, 0, .190, .020, .028);
+      b.rotation.y = -.55;
+      bake(g);
+      add(g, x, z, h - .045, x * 11 + z * 7);
     }
   }
   return items;
 }
+
 
 function createCrate(spec: ConveyorCrate): { group: THREE.Group; items: CrateItem[] } {
   const { w, d, h, foodType } = spec;
