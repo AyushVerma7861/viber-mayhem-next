@@ -5,14 +5,13 @@ export type TeamCamera = { id: string; pitch: number; yaw: number; dist?: number
 const teamCameras = [
   { id: 'south', pitch: 32, yaw: 90, dist: 36 },
   { id: 'north', pitch: 32, yaw: 270, dist: 36 },
-  { id: 'west', pitch: 34, yaw: 0, dist: 36 },
-  { id: 'east', pitch: 34, yaw: 180, dist: 36 },
+  { id: 'west', pitch: 24, yaw: 0, dist: 46 },
   { id: 'isometric', pitch: 35.264, yaw: 45 },
   { id: 'team-side', pitch: 30, yaw: 16 },
 ] as const;
 const radians = Math.PI / 180;
 
-export const CAMERA_IDS = ['south', 'north', 'west', 'east'] as const;
+export const CAMERA_IDS = ['south', 'north', 'west'] as const;
 export type CameraId = typeof CAMERA_IDS[number];
 
 export function selectCamera(id: string | null): TeamCamera {

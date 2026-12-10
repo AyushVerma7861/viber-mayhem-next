@@ -405,8 +405,8 @@ function mirrorGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Exact mirror of the prep counter and both ovens, facing the original across the arena. */
-export function addMirroredKitchen(scene: THREE.Scene): void {
+/** The prep counter and both ovens, built as their own batch so the camera can hide the near one. */
+export function addKitchen(scene: THREE.Scene, mirrored: boolean): THREE.Object3D[] {
   setSurfaceMaps();
   const group = new THREE.Group();
   group.position.y = -1;
@@ -414,11 +414,14 @@ export function addMirroredKitchen(scene: THREE.Scene): void {
   for (const z of [-4.78, 4.78]) oven(group, z);
   const before = new Set(scene.children);
   batchMeshes(group, scene, []);
+  const added: THREE.Object3D[] = [];
   for (const child of scene.children) {
     if (before.has(child) || !(child instanceof THREE.Mesh)) continue;
-    child.geometry = mirrorGeometry(child.geometry);
+    if (mirrored) child.geometry = mirrorGeometry(child.geometry);
     child.position.y += BASE_LIFT;
+    added.push(child);
   }
+  return added;
 }
 
 export function addBakerySet(scene: THREE.Scene): void {
@@ -443,9 +446,7 @@ export function addBakerySet(scene: THREE.Scene): void {
     bevel(staticSet, black, back - .315, 1.642, z, .373, .29, 1.74);
     bevel(staticSet, brass, back - .540, 1.621, z, .128, .166, 1.59);
     bevel(staticSet, opal, back - .615, 1.620, z, .066, .103, 1.38);
-    oven(staticSet, z);
   }
-  prepCounter(staticSet);
   wallShelf(staticSet);
   shopSign(staticSet);
   counterCat(staticSet);

@@ -8,7 +8,7 @@ import type { ConveyorCrate, PieEvent, PieMatch, Team, Vec } from './simulation.
 import type { TeamCamera } from './team-camera.ts';
 import { VIBERS } from './vibers.ts';
 import { makeViber } from './viber-model.ts';
-import { addBakerySet, addMirroredKitchen } from './bakery-set.ts';
+import { addBakerySet, addKitchen } from './bakery-set.ts';
 import { ceramicGlaze, softContact, whippedCreamStamp } from './finish-textures.ts';
 import { PieSpray } from './pie-spray.ts';
 import { ballGeo, batchMeshes, bevel, box, boxGeo, latheGeo, mat, part, ring, tubeGeo } from './scene-parts.ts';
@@ -315,6 +315,7 @@ export class BakeryView {
   private readonly baseCameraPos = new THREE.Vector3();
   private shakeAmount = 0;
   private readonly pools: THREE.Mesh[] = [];
+  private readonly kitchens: THREE.Object3D[][] = [];
   private readonly crests: THREE.Mesh[] = [];
   private readonly aimRay = new THREE.Raycaster();
   private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
@@ -354,7 +355,8 @@ export class BakeryView {
     }
     this.setupLighting();
     addBakerySet(this.scene);
-    addMirroredKitchen(this.scene);
+    this.kitchens.push(addKitchen(this.scene, false), addKitchen(this.scene, true));
+    this.hideNearKitchen();
     this.setupArenaEnvironment();
     this.setupCenterConveyors(match);
     this.setupWallPieCounters(match);
@@ -769,7 +771,17 @@ export class BakeryView {
     this.camera.lookAt(this.cameraLook);
     this.camera.updateMatrixWorld();
     this.baseCameraPos.copy(this.camera.position);
+    this.hideNearKitchen();
     this.resize();
+  }
+
+  /** The kitchen on the camera's side hides the near trays, so it steps out of the shot. */
+  private hideNearKitchen(): void {
+    const side = this.camera.position.x;
+    const hidden = Math.abs(side) < 1 ? -1 : side < 0 ? 1 : 0;
+    this.kitchens.forEach((meshes, index) => {
+      for (const mesh of meshes) mesh.visible = hidden === -1 || index !== hidden;
+    });
   }
 
   /** Adds a decaying camera kick, used for impact feedback. */
