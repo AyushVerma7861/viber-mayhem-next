@@ -10,7 +10,9 @@ import { createOnlineRooms, onlineEnabled } from './online-rooms.ts';
 import { OnlineMovement } from './online-movement.ts';
 import type { RoomView, Snapshot } from './online-protocol.ts';
 import type { PizzaClock, PizzaSnapshot } from '../pizza-party/network-state.ts';
+import type { PieSnapshot } from '../pie-game/src/pie/network-state.ts';
 import { createPizzaScreen } from './pizza-screen.ts';
+import { createPieScreen } from './pie-screen.ts';
 import { PartyAudio } from './party-audio.ts';
 import { createPingIndicator, previewPing } from './ping-indicator.ts';
 import type { PingReading } from './ping-indicator.ts';
@@ -150,6 +152,7 @@ let networkFrame: { round: number; view: MatchView; time: number; span: number; 
 const onlineMovement = new OnlineMovement();
 let onlineConnectionMessage = '';
 let pizzaRound: number | undefined;
+let pieRound: number | undefined;
 let roomPing: PingReading = 'checking';
 const pizzaScreen = createPizzaScreen(message => {
   if (message.type === 'fullscreen') void fullscreen.toggle();
@@ -162,6 +165,16 @@ const pizzaScreen = createPizzaScreen(message => {
     online?.sendPizzaInput(message.round, message.tick, message.direction);
   }
 });
+const pieScreen = createPieScreen(message => {
+  if (message.type === 'back' && pieRound === undefined) returnToHub();
+  if (message.type === 'room' && pieRound !== undefined) online?.open();
+  if (message.type === 'ready' && pieRound !== undefined) online?.pieLoaded(pieRound);
+  if (message.type === 'input' && pieRound === message.round) {
+    const aim = message.aim && 'direction' in message.aim ? message.aim.direction : undefined;
+    online?.sendPieInput(message.round, message.move, aim, message.toss);
+  }
+});
+
 function openArena(): void {
   if (yard) return;
   try {
@@ -551,6 +564,8 @@ function returnToHub(): void {
   shell.hidden = true;
   pizzaScreen.close();
   pizzaRound = undefined;
+  pieScreen.close();
+  pieRound = undefined;
   document.title = 'Viber Mayhem';
   hub.show(true);
   syncAudioMix();
@@ -576,6 +591,36 @@ function playPizzaFromHub(): void {
   activateMatch();
   if (!canPlayInLandscape()) return;
   openPizza(0, viberParty(selected).map(viber => VIBERS.indexOf(viber)));
+}
+
+function openPie(you: number, roster: readonly number[], round?: number): void {
+  cancelAnimationFrame(arenaFrame);
+  clearInput();
+  inHub = false;
+  networkFrame = undefined;
+  hub?.hide();
+  shell.hidden = true;
+  pieRound = round;
+  document.title = 'Pie in the Face · Viber Mayhem';
+  pieScreen.open(you, roster, round);
+  syncAudioMix();
+}
+
+function playPieFromHub(): void {
+  activateMatch();
+  if (!canPlayInLandscape()) return;
+  openPie(0, viberParty(selected).map(viber => VIBERS.indexOf(viber)));
+}
+
+function receivePieSnapshot(snapshot: PieSnapshot): void {
+  const room = online?.state;
+  if (!room || room.round !== snapshot.round) return;
+  if (pieRound !== snapshot.round) {
+    online?.close();
+    // Pie seats map one-to-one onto the four players, so the room seat is the Viber.
+    openPie(room.you, room.seats.map(seat => seat.viber), snapshot.round);
+  }
+  pieScreen.send({ type: 'snapshot', snapshot });
 }
 
 function playLocalBuild(title: string, url: string): void {
@@ -1100,6 +1145,7 @@ if (usesHub) {
     },
     snapshot: receiveSnapshot,
     pizzaSnapshot: receivePizzaSnapshot,
+    pieSnapshot: receivePieSnapshot,
     heistSnapshot: receiveHeistSnapshot,
     panel(open) {
       syncPizzaRoom();
@@ -1139,6 +1185,16 @@ if (usesHub) {
       ],
       start: playPizzaFromHub,
     }, {
+      id: 'pie-in-the-face' as const,
+      title: 'Pie in the Face',
+      cover: pizzaCover,
+      rules: [
+        'Grab a pie from your rack before a rival does.',
+        'Hold a direction to aim and tap throw. Pies arc over the belt.',
+        'A clean hit stuns the rival. Most splats when the clock runs out wins.',
+      ],
+      start: playPieFromHub,
+    }, {
       id: 'closing-bell' as const,
       title: 'Closing Bell',
       cover: closingBellCover,
@@ -1148,18 +1204,7 @@ if (usesHub) {
         'Bank the most folders before the bell rings.',
       ],
       start: playClosingBellFromHub,
-    }, ...(localPreviewEnabled ? [{
-      id: 'pie-in-the-face' as const,
-      title: 'Pie in the Face',
-      cover: pizzaCover,
-      localOnly: true,
-      rules: [
-        'Opens the exact selected Bakery Visual Polish standalone build.',
-        'This is a local bot playtest and does not connect to Online Rooms.',
-        'Use “Back to menu” above the game to unload it and return here.',
-      ],
-      start: () => playLocalBuild('Pie in the Face · Bakery Visual Polish', '/local-playtests/pie-bakery-visual-polish.html'),
-    }] : [])],
+    }],
     selectViber(viber) {
       selected = viber;
       saveHubPreference('viber', viber.id);

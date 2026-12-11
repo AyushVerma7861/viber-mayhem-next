@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Server } from '@colyseus/core';
@@ -28,6 +29,16 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "base-uri 'none'",
 ].join('; ');
+const pieHtml = readFileSync(new URL('pie/index.html', output), 'utf8');
+// The pie build inlines its script, so allow exactly that script by hash instead of
+// relaxing script-src for the whole page.
+const pieHashes = [...pieHtml.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)]
+  .filter(match => match[1].trim())
+  .map(match => "'sha256-" + createHash('sha256').update(match[1]).digest('base64') + "'")
+  .join(' ');
+const pieCsp = pieHashes
+  ? contentSecurityPolicy.replace("script-src 'self'", "script-src 'self' " + pieHashes)
+  : contentSecurityPolicy;
 export const server = new Server({
   transport: new WebSocketTransport({ maxPayload: 4096 }),
   express(app) {
@@ -42,6 +53,9 @@ export const server = new Server({
     app.get('/pizza/', (_request, response) => response.set({
       'Cache-Control': 'no-store', 'Content-Security-Policy': contentSecurityPolicy,
     }).type('html').send(pizzaHtml));
+    app.get('/pie/', (_request, response) => response.set({
+      'Cache-Control': 'no-store', 'Content-Security-Policy': pieCsp,
+    }).type('html').send(pieHtml));
     app.get('/favicon.ico', (_request, response) => response.sendFile('favicon.png', { root: outputPath, maxAge: '1d' }));
     app.get('/health', (_request, response) => response.json({ ok: true }));
     app.get('/regions.json', (_request, response) => response.set('Cache-Control', 'no-store').json(directory ?? null));

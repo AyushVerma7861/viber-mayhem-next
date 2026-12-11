@@ -41,6 +41,7 @@ export type Phase = 'lobby' | 'ready' | 'play' | 'results';
 export type BotMode = 'seek-pie' | 'line-up' | 'hunt' | 'dodge' | 'recover';
 export type PieAim = { direction: Vec } | { point: Vec };
 export type PieInput = { move: Vec; aim?: PieAim; toss: boolean };
+export type PieSeatInput = PieInput;
 export const ZERO: Vec = { x: 0, z: 0 };
 
 export const TEAMS = [
@@ -268,7 +269,17 @@ export class PieMatch {
     return { time, hitCrate };
   }
 
+  /** Local play: seat 0 is the human, seats 1-3 are bots. */
   step(input: PieInput): void {
+    this.advance([input, undefined, undefined, undefined]);
+  }
+
+  /** Online play: one optional input per seat. A missing seat stays on bot control. */
+  stepSeats(inputs: readonly (PieSeatInput | undefined)[]): void {
+    this.advance(inputs);
+  }
+
+  private advance(inputs: readonly (PieSeatInput | undefined)[]): void {
     this.events.length = 0;
     if (this.phase === 'lobby' || this.phase === 'results') return;
     this.tick++;
@@ -289,25 +300,39 @@ export class PieMatch {
       return;
     }
 
-    for (const bot of this.players.slice(1)) this.planBot(bot);
-    const human = this.players[0];
-    const oldFacing = human.facing;
-    this.movePlayers(length(input.move) > STEERING_DEADZONE ? input.move : ZERO);
-    if (input.aim && this.tick >= human.stunnedUntil) {
+    // Only seats without a human keep planning; a connected player owns their Viber.
+    for (const player of this.players) {
+      if (!inputs[player.id]) this.planBot(player);
+    }
+
+    // Facing before movement, so a cursor held inside the dead zone keeps the old heading.
+    const previousFacing = this.players.map(player => player.facing);
+    this.movePlayers(inputs);
+
+    for (const player of this.players) {
+      const seat = inputs[player.id];
+      if (!seat?.aim || this.tick < player.stunnedUntil) continue;
       // Resolve a cursor target from the same position the pie will launch from.
-      const aim = input.aim;
-      const offset = 'point' in aim ? sub(aim.point, human.pos) : aim.direction;
+      const aim = seat.aim;
+      const offset = 'point' in aim ? sub(aim.point, player.pos) : aim.direction;
       const distance = length(offset);
       const minimum = 'point' in aim ? .16 : 1e-6;
-      human.facing = Number.isFinite(distance) && distance >= minimum ? scale(offset, 1 / distance) : oldFacing;
+      player.facing = Number.isFinite(distance) && distance >= minimum
+        ? scale(offset, 1 / distance)
+        : previousFacing[player.id];
     }
+
     this.collectPies();
+
     for (const player of this.players) {
-      const bot = this.bots[player.id];
       if (!this.canToss(player)) continue;
-      if (player.id === 0) {
-        if (input.toss) this.toss(player, this.aimFor(player));
-      } else if (bot.toss) this.toss(player, bot.aim);
+      const seat = inputs[player.id];
+      if (seat) {
+        if (seat.toss) this.toss(player, this.aimFor(player));
+      } else {
+        const bot = this.bots[player.id];
+        if (bot.toss) this.toss(player, bot.aim);
+      }
     }
     this.advanceShots();
   }
@@ -394,11 +419,13 @@ export class PieMatch {
     return (this.rng >>> 0) / 0x100000000;
   }
 
-  private movePlayers(human: Vec): void {
+  private movePlayers(inputs: readonly (PieSeatInput | undefined)[]): void {
     for (const player of this.players) {
       player.prev = player.pos;
-      const bot = this.bots[player.id];
-      const direction = player.id === 0 ? human : bot.move;
+      const seat = inputs[player.id];
+      const direction = seat
+        ? (length(seat.move) > STEERING_DEADZONE ? seat.move : ZERO)
+        : this.bots[player.id].move;
       const magnitude = Math.min(1, length(direction));
       const movement = unit(direction);
       const stunned = this.tick < player.stunnedUntil;
@@ -411,7 +438,8 @@ export class PieMatch {
       }
       player.pos = limitToCourt(add(player.pos, scale(player.velocity, STEP)), player.team);
 
-      if (!stunned && player.id !== 0 && bot.mode === 'hunt') player.facing = bot.aim;
+      const bot = seat ? undefined : this.bots[player.id];
+      if (!stunned && bot?.mode === 'hunt') player.facing = bot.aim;
       else if (!stunned && magnitude > 0.1) player.facing = movement;
     }
 

@@ -8,6 +8,7 @@ import { planFrame } from './frame-clock.ts';
 import { createGameFullscreen } from './game-fullscreen.ts';
 import { coverLayoutForSeed, mixNextCoverSeed } from './round-seed.ts';
 import { HIT_STUN_TICKS, HZ, PieMatch, ROUND_TICKS, STEP, TEAMS, ZERO, LAUNCH_Y } from './simulation.ts';
+import type { PieSnapshot } from './network-state.ts';
 import type { PieEvent, Vec } from './simulation.ts';
 import { VIBERS } from './vibers.ts';
 
@@ -53,6 +54,15 @@ const seedQuery = Number(query.get('seed'));
 const fixedSeed = query.has('seed') && Number.isSafeInteger(seedQuery) ? seedQuery >>> 0 : undefined;
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const match = new PieMatch(fixedSeed ?? randomSeed());
+
+// Online mode: this build is mounted in the Viber Mayhem shell. The server owns the
+// match; this page only renders snapshots and reports input.
+const onlineRound = query.has('online') ? Number(query.get('online')) : undefined;
+const onlineSeat = Number(query.get('you') ?? 0);
+const online = onlineRound !== undefined && Number.isSafeInteger(onlineRound);
+const remoteTargets = match.players.map(player => ({ ...player.pos }));
+let lastOnlineSend = -Infinity;
+const localSeat = online ? (Number.isInteger(onlineSeat) ? onlineSeat : 0) : 0;
 let consecutiveLayouts = 0;
 const coarse = matchMedia('(pointer: coarse)');
 const orientation = matchMedia('(orientation: portrait)');
@@ -138,7 +148,7 @@ const labels = VIBERS.map((viber, index) => {
   label.className = 'marker';
   label.dataset.you = String(index === 0);
   label.style.setProperty('--team', TEAMS[index < 2 ? 0 : 1].ink);
-  label.textContent = index === 0 ? 'YOU' : viber.name;
+  label.textContent = index === localSeat ? 'YOU' : viber.name;
   element('markers').append(label);
   return label;
 });
@@ -185,7 +195,7 @@ function movement(): Vec {
 }
 
 function queueToss(heading: Vec): void {
-  if (isPlaying() && match.canToss(match.players[0])) pendingThrow ??= heading;
+  if (isPlaying() && match.canToss(match.players[localSeat])) pendingThrow ??= heading;
 }
 
 const controlsDialog = document.getElementById('controls-dialog') as HTMLDialogElement | null;
@@ -233,7 +243,7 @@ const SNAP_CONE = Math.cos((22.5 * Math.PI) / 180);
 let aimDirection: Vec = { x: 1, z: 0 };
 
 function snapToOpponent(direction: Vec): Vec {
-  const me = match.players[0];
+  const me = match.players[localSeat];
   let best: Vec | undefined;
   let bestDot = SNAP_CONE;
   for (const other of match.players) {
@@ -253,7 +263,7 @@ function currentAim(move: Vec): Vec {
   if (controlMode === 'mouse' && pointer && view) {
     const point = view.deckPoint(pointer.x, pointer.y);
     if (point) {
-      const me = match.players[0];
+      const me = match.players[localSeat];
       const dx = point.x - me.pos.x;
       const dz = point.z - me.pos.z;
       const distance = Math.hypot(dx, dz);
@@ -409,6 +419,53 @@ function setPause(value: boolean, reason = 'manual'): void {
   if (paused && !needsLandscape() && !graphicsMessage) primary.focus({ preventScroll: true });
 }
 
+function applyPieSnapshot(snapshot: PieSnapshot): void {
+  if (!online || snapshot.round !== onlineRound) return;
+  const view = snapshot.view;
+  match.seed = view.seed;
+  match.tick = view.tick;
+  match.phase = view.phase;
+  match.scores = [view.scores[0], view.scores[1]];
+  match.winner = view.winner;
+  match.conveyorOffset = view.conveyorOffset;
+  for (const player of view.players) {
+    const local = match.players[player.id];
+    if (!local) continue;
+    local.facing = { ...player.facing };
+    local.loaded = player.loaded;
+    local.hits = player.hits;
+    local.stunnedUntil = player.stunnedUntil;
+    local.tossAt = player.tossAt;
+    remoteTargets[player.id] = { ...player.pos };
+  }
+  match.crates = view.crates.map(crate => ({ ...crate }));
+  match.ovens = view.ovens.map(oven => ({ ...oven, pos: { ...oven.pos } }));
+  match.shots = view.shots.map(shot => ({ ...shot, pos: { ...shot.pos }, direction: { ...shot.direction } }));
+  for (const event of snapshot.events) consume(event, performance.now());
+}
+
+function postPieInput(move: Vec, aim: Vec, toss: boolean): void {
+  if (!online) return;
+  const now = performance.now();
+  // A throw is never throttled away.
+  if (!toss && now - lastOnlineSend < 33) return;
+  lastOnlineSend = now;
+  window.parent.postMessage({
+    type: 'input', round: onlineRound, toss,
+    move: { x: move.x, z: move.z },
+    aim: { direction: { x: aim.x, z: aim.z } },
+  }, location.origin);
+}
+
+if (online) {
+  window.addEventListener('message', event => {
+    if (event.origin !== location.origin || !event.data || typeof event.data !== 'object') return;
+    const data = event.data as { type?: string; snapshot?: PieSnapshot };
+    if (data.type === 'snapshot' && data.snapshot) applyPieSnapshot(data.snapshot);
+  });
+  window.parent.postMessage({ type: 'ready' }, location.origin);
+}
+
 function startRound(): void {
   if (graphicsMessage || needsLandscape()) return;
   unlockAudio();
@@ -517,7 +574,7 @@ window.addEventListener('keydown', event => {
     event.preventDefault();
     if (!event.repeat && !finger) {
       const move = courtDirection(movement(), camera);
-      queueToss(move.x || move.z ? move : match.players[0].facing);
+      queueToss(move.x || move.z ? move : match.players[localSeat].facing);
     }
   } else if (event.code === 'Enter' && !event.repeat && !buttonFocused && !overlay.hidden && !primary.hidden) {
     event.preventDefault();
@@ -548,8 +605,9 @@ for (const item of [coarse, orientation]) {
 
 function updateOverlay(now: number): void {
   const state = graphicsMessage ? 'graphics' : needsLandscape() ? 'rotate' :
-    paused ? 'paused' : match.phase === 'lobby' ? 'lobby' :
-      match.phase === 'results' && now - resultAt >= 430 ? 'result' : '';
+    online ? '' :
+      paused ? 'paused' : match.phase === 'lobby' ? 'lobby' :
+        match.phase === 'results' && now - resultAt >= 430 ? 'result' : '';
   overlay.hidden = state === '';
   if (lastOverlay === state) return;
   lastOverlay = state;
@@ -575,7 +633,7 @@ function updateOverlay(now: number): void {
       break;
     case 'result': {
       title.textContent = match.winner === null ? 'It’s a tie!' : TEAMS[match.winner].name + ' wins!';
-      const hits = match.players[0].hits;
+      const hits = match.players[localSeat].hits;
       copy.textContent = hits === 1 ? 'You landed 1 hit for Cream.' : 'You landed ' + hits + ' hits for Cream.';
       element('final-cream').textContent = String(match.scores[0]);
       element('final-berry').textContent = String(match.scores[1]);
@@ -613,7 +671,7 @@ function updateUI(now: number): void {
   element('scoreboard').hidden = match.phase === 'lobby' || !view;
   element('bottom-hud').hidden = !playable;
   element('markers').hidden = match.phase === 'lobby' || match.phase === 'results' || needsLandscape() || !view;
-  const human = match.players[0];
+  const human = match.players[localSeat];
   const readyToToss = match.canToss(human);
   element('ammo').dataset.loaded = String(readyToToss);
   let ammo = human.stunnedUntil > match.tick ? 'Splatted' : human.loaded ? 'Pie ready' : 'Find a pie';
@@ -656,7 +714,7 @@ if (query.has('debug')) {
       })),
       ovens: match.ovens.map(oven => ({ position: { ...oven.pos }, refillAt: oven.refillAt })),
       shots: match.shots.map(shot => ({ ...shot, y: LAUNCH_Y, pos: { ...shot.pos }, direction: { ...shot.direction } })),
-      camera: view?.framing(), visuals: view?.impactState(), aimOrigin: view?.aimOrigin(match.players[0].pos),
+      camera: view?.framing(), visuals: view?.impactState(), aimOrigin: view?.aimOrigin(match.players[localSeat].pos),
       mouseThrowRequests,
     }),
   });
@@ -671,16 +729,31 @@ function frame(now: number): void {
       remainder = plan.remainder;
       const move = courtDirection(movement(), camera);
       const aim = currentAim(move);
-      for (let remaining = plan.steps; remaining > 0 && active(); remaining--) {
+      if (online) {
         const toss = !!pendingThrow;
         pendingThrow = undefined;
-        match.step({ move, aim: { direction: aim }, toss });
-        for (const event of match.events) consume(event, now);
+        postPieInput(move, aim, toss);
+        // Smooth the authoritative positions so 20 Hz snapshots read as 60 Hz motion.
+        for (const player of match.players) {
+          player.prev = { ...player.pos };
+          const target = remoteTargets[player.id];
+          player.pos = {
+            x: player.pos.x + (target.x - player.pos.x) * .38,
+            z: player.pos.z + (target.z - player.pos.z) * .38,
+          };
+        }
+      } else {
+        for (let remaining = plan.steps; remaining > 0 && active(); remaining--) {
+          const toss = !!pendingThrow;
+          pendingThrow = undefined;
+          match.step({ move, aim: { direction: aim }, toss });
+          for (const event of match.events) consume(event, now);
+        }
       }
     }
   }
   previousFrame = now;
-  view?.render(match, now, paused || !active() ? 1 : remainder / STEP, paused || match.phase === 'results');
+  view?.render(match, now, online || paused || !active() ? 1 : remainder / STEP, paused || match.phase === 'results');
   updateUI(now);
   if (query.get('debug') === 'overlay') {
     const debug = element('debug');

@@ -4,6 +4,7 @@ import type { Room } from '@colyseus/sdk';
 import { RECONNECT_SECONDS, ROOM_PING, ROOM_SERVER_BUSY, ROOM_TYPE } from './online-protocol.ts';
 import type { GameId, RoomView, Snapshot } from './online-protocol.ts';
 import type { PizzaClock, PizzaSnapshot } from '../pizza-party/network-state.ts';
+import type { PieSnapshot } from '../pie-game/src/pie/network-state.ts';
 import type { HeistSnapshot } from './bank-heist/network-state.ts';
 import { parseRegionDirectory, preferredRegion, readRoomRoute } from './online-regions.ts';
 import type { GameRegion, RegionDirectory, RoomRoute } from './online-regions.ts';
@@ -33,6 +34,7 @@ type Callbacks = {
   room(view: RoomView): void;
   snapshot(snapshot: Snapshot): void;
   pizzaSnapshot(snapshot: PizzaSnapshot, clock?: PizzaClock): void;
+  pieSnapshot(snapshot: PieSnapshot): void;
   heistSnapshot(snapshot: HeistSnapshot): void;
   panel(open: boolean): void;
   connection(message: string): void;
@@ -52,6 +54,10 @@ const games = {
   'closing-bell': {
     title: 'Closing Bell',
     guide: 'File folders from the printer bank to your desk. Cross the chair lanes without dropping them.',
+  },
+  'pie-in-the-face': {
+    title: 'Pie in the Face',
+    guide: 'Grab a pie from your rack and splat the rival court. Most hits wins.',
   },
 };
 
@@ -172,6 +178,8 @@ export function createOnlineRooms(callbacks: Callbacks) {
   let sequence = 0;
   let lastInputAt = -Infinity;
   let lastInput: Vec = { x: 0, z: 0 };
+  let lastPieMove: Vec = { x: 0, z: 0 };
+  let lastPieAim: Vec | undefined;
   let frameTick = -1;
   let pizzaClock: (PizzaClock & { rtt: number }) | undefined;
   let shownGame: GameId | undefined;
@@ -576,6 +584,13 @@ export function createOnlineRooms(callbacks: Callbacks) {
       if (awaitingSnapshot) finishSync();
       callbacks.pizzaSnapshot(snapshot, pizzaClock);
     });
+    joined.onMessage('pie-snapshot', (snapshot: PieSnapshot) => {
+      if (room !== joined || view?.game !== 'pie-in-the-face' || snapshot.round !== view.round ||
+          snapshot.view.tick < frameTick || snapshot.view.tick === frameTick && !awaitingSnapshot) return;
+      frameTick = snapshot.view.tick;
+      if (awaitingSnapshot) finishSync();
+      callbacks.pieSnapshot(snapshot);
+    });
     joined.onMessage('heist-snapshot', (snapshot: HeistSnapshot) => {
       if (room !== joined || view?.game !== 'closing-bell' || snapshot.round !== view.round ||
           snapshot.view.tick < frameTick) return;
@@ -932,6 +947,25 @@ export function createOnlineRooms(callbacks: Callbacks) {
     },
     pizzaLoaded(round: number) {
       if (view?.game === 'pizza-party' && view.round === round && view.phase === 'playing') message('pizza-loaded', round);
+    },
+    sendPieInput(round: number, move: Vec, aim: Vec | undefined, toss: boolean) {
+      if (!connected || view?.game !== 'pie-in-the-face' || view.round !== round || view.phase !== 'playing') return;
+      const now = performance.now();
+      const changed = move.x !== lastPieMove.x || move.z !== lastPieMove.z ||
+        (aim?.x ?? 0) !== (lastPieAim?.x ?? 0) || (aim?.z ?? 0) !== (lastPieAim?.z ?? 0);
+      // A throw must never be throttled away; movement can ride the usual rate limit.
+      if (!toss && !changed && now - lastInputAt < 50) return;
+      if (!toss && changed && now - lastInputAt < 16) return;
+      lastInputAt = now;
+      lastPieMove = move;
+      lastPieAim = aim;
+      message('input', {
+        round, sequence: sequence++, x: move.x, z: move.z, toss,
+        ...(aim ? { aim: { x: aim.x, z: aim.z } } : {}),
+      });
+    },
+    pieLoaded(round: number) {
+      if (view?.game === 'pie-in-the-face' && view.round === round && view.phase === 'playing') message('pie-loaded', round);
     },
   };
 }

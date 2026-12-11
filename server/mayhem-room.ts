@@ -7,6 +7,7 @@ import type { MatchView } from '../src/simulation.ts';
 import { RECONNECT_SECONDS, ROOM_PING, ROOM_SERVER_BUSY, SEAT_COUNT, SNAPSHOT_TICKS } from '../src/online-protocol.ts';
 import type { AppliedInput, GameId, OnlineInput, RoomPhase, RoomView, Snapshot } from '../src/online-protocol.ts';
 import { PizzaRound } from './pizza-round.ts';
+import { PieRound } from './pie-round.ts';
 import { HeistRound } from './heist-round.ts';
 import { CLOSING_BELL_CAMERA_STUDY } from '../src/bank-heist/arena.ts';
 
@@ -37,8 +38,10 @@ export class MayhemRoom extends Room {
   maxMessagesPerSecond = 120;
   private readonly match = new Match(0, 'nearest', KITCHEN_ARENA);
   private pizza: PizzaRound | undefined;
+  private pie: PieRound | undefined;
   private heist: HeistRound | undefined;
   private pizzaLoading: { seats: Set<number>; until: number } | undefined;
+  private pieLoading: { seats: Set<number>; until: number } | undefined;
   private game: GameId = 'let-them-cook';
   private readonly seats: Seat[] = Array.from({ length: SEAT_COUNT }, (_, viber) => ({
     viber, session: null, connected: false, ready: false, lastSequence: -1, receivedAt: -Infinity, applied: null,
@@ -69,6 +72,9 @@ export class MayhemRoom extends Room {
       } else if (options.game === 'closing-bell') {
         this.game = options.game;
         this.heist = new HeistRound(CLOSING_BELL_CAMERA_STUDY);
+      } else if (options.game === 'pie-in-the-face') {
+        this.game = options.game;
+        this.pie = new PieRound();
       }
       this.roomId = randomBytes(9).toString('base64url');
       await this.setPrivate(true);
@@ -83,6 +89,9 @@ export class MayhemRoom extends Room {
       this.onMessage('input', (client, value: unknown) => this.acceptInput(client, value));
       this.onMessage('pizza-loaded', (client, round: unknown) => {
         if (round === this.round && this.pizzaLoading) this.pizzaLoading.seats.delete(this.indexOf(client));
+      });
+      this.onMessage('pie-loaded', (client, round: unknown) => {
+        if (round === this.round && this.pieLoading) this.pieLoading.seats.delete(this.indexOf(client));
       });
       this.setSimulationInterval(() => this.advance(), TICK_MS);
     } catch (error) {
@@ -101,8 +110,10 @@ export class MayhemRoom extends Room {
     activeRooms--;
   }
 
-  onAuth(_client: Client, options: { pizza?: unknown } = {}) {
-    return this.phase === 'waiting' && (this.game !== 'pizza-party' || options.pizza === true);
+  onAuth(_client: Client, options: { pizza?: unknown; pie?: unknown } = {}) {
+    return this.phase === 'waiting' &&
+      (this.game !== 'pizza-party' || options.pizza === true) &&
+      (this.game !== 'pie-in-the-face' || options.pie === true);
   }
 
   onJoin(client: Client, options: { viber?: unknown } = {}) {
@@ -128,6 +139,7 @@ export class MayhemRoom extends Room {
     seat.input = undefined;
     this.pizza?.clear(index);
     this.heist?.clear(index);
+    this.pie?.clear(index);
     this.publishRoom();
     void this.allowReconnection(client, RECONNECT_SECONDS).catch(() => {
       if (seat.session === client.sessionId && !seat.connected) this.release(index);
@@ -157,7 +169,9 @@ export class MayhemRoom extends Room {
     seat.input = undefined;
     this.pizza?.clear(index);
     this.heist?.clear(index);
+    this.pie?.clear(index);
     this.pizzaLoading?.seats.delete(index);
+    this.pieLoading?.seats.delete(index);
     seat.session = null;
     if (index === this.host) {
       this.host = this.seats.findIndex(item => item.connected);
@@ -190,6 +204,7 @@ export class MayhemRoom extends Room {
     client.send('room', this.roomView(index));
     if (this.phase === 'waiting') return;
     if (this.pizza) client.send('pizza-snapshot', this.pizzaSnapshot(false));
+    else if (this.pie) client.send('pie-snapshot', this.pie.snapshot(this.round, false));
     else client.send('snapshot', this.snapshot([]));
   }
 
@@ -250,10 +265,16 @@ export class MayhemRoom extends Room {
       this.pizzaLoading = { seats: new Set(humans), until: performance.now() + PIZZA_LOAD_TIMEOUT_MS };
     }
     else if (this.heist) this.heist.start(seed, humans);
+    else if (this.pie) {
+      this.pie.start(seed, humans);
+      // Each browser finishes building the bakery before the clock runs.
+      this.pieLoading = { seats: new Set(humans), until: performance.now() + PIZZA_LOAD_TIMEOUT_MS };
+    }
     else this.match.start(seed, humans);
     void this.lock();
     this.publishRoom();
     if (this.pizza) this.broadcast('pizza-snapshot', this.pizzaSnapshot(false));
+    else if (this.pie) this.broadcast('pie-snapshot', this.pie.snapshot(this.round, false));
     else if (this.heist) this.broadcast('heist-snapshot', this.heist.snapshot(this.round, this.seats.map(seat => seat.lastSequence), false));
     else this.broadcast('snapshot', this.snapshot([]));
   }
@@ -283,6 +304,16 @@ export class MayhemRoom extends Room {
     };
     if (this.pizza) this.pizza.queue(index, input.tick!, { x: seat.input.x, z: seat.input.z });
     if (this.heist) this.heist.queue(index, { x: seat.input.x, z: seat.input.z });
+    if (this.pie) {
+      const aim = input.aim && Number.isFinite(input.aim.x) && Number.isFinite(input.aim.z)
+        ? { direction: { x: input.aim.x, z: input.aim.z } }
+        : undefined;
+      this.pie.queue(index, {
+        move: { x: seat.input.x, z: seat.input.z },
+        aim,
+        toss: input.toss === true,
+      });
+    }
   }
 
   private pizzaSnapshot(events: boolean) {
@@ -328,6 +359,29 @@ export class MayhemRoom extends Room {
       if (this.phase === 'results' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
         this.lastSnapshot = match.tick;
         this.broadcast('pizza-snapshot', this.pizzaSnapshot(true));
+      }
+      return;
+    }
+    if (this.pie) {
+      if (this.pieLoading) {
+        if (this.pieLoading.seats.size === 0 || now >= this.pieLoading.until) this.pieLoading = undefined;
+        this.elapsed = 0;
+        this.lastUpdate = now;
+        return;
+      }
+      const match = this.pie.match;
+      for (let n = 0; this.elapsed >= TICK_MS && n < MAX_CATCH_UP_STEPS; n++) {
+        this.elapsed -= TICK_MS;
+        this.pie.step();
+        if (match.phase === 'results') {
+          this.phase = 'results';
+          this.publishRoom();
+          break;
+        }
+      }
+      if (this.phase === 'results' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
+        this.lastSnapshot = match.tick;
+        this.broadcast('pie-snapshot', this.pie.snapshot(this.round, true));
       }
       return;
     }

@@ -33,5 +33,10 @@ const standalone = html.source
   .replace(cssTag, () => '<style>' + css.source + '</style>');
 await mkdir(dirname(output), { recursive: true });
 await writeFile(output, standalone);
+// Also publish it where the online shell mounts it (/pie/).
+const served = resolve(root, '../public/pie/index.html');
+await mkdir(dirname(served), { recursive: true });
+await writeFile(served, standalone);
 console.log('Offline build: ' + output);
+console.log('Served build:  ' + served);
 

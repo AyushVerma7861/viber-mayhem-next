@@ -9,7 +9,7 @@ export const SNAPSHOT_TICKS = 3;
 export const ROOM_CODE = /^[A-Za-z0-9_-]{12}$/;
 
 export type RoomPhase = 'waiting' | 'playing' | 'results';
-export type GameId = 'let-them-cook' | 'pizza-party' | 'closing-bell';
+export type GameId = 'let-them-cook' | 'pizza-party' | 'closing-bell' | 'pie-in-the-face';
 export interface RoomSeat {
   viber: number;
   kind: 'human' | 'bot' | 'away' | 'left';
@@ -38,4 +38,7 @@ export interface OnlineInput extends Vec {
   round: number;
   sequence: number;
   tick?: number;
+  /** Pie in the Face only: throw on this tick and the aim direction to throw along. */
+  toss?: boolean;
+  aim?: { x: number; z: number };
 }
