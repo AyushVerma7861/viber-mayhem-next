@@ -8,7 +8,6 @@ import chefMark from './assets/chef-mark.png?inline';
 export type AudioChannel = 'music' | 'effects';
 type Preference = 'viber' | 'sound' | 'music' | `${AudioChannel}-volume`;
 type Panel = 'games' | 'vibers' | 'guide' | 'settings' | 'game-data';
-type LocalMiniGameId = 'pie-in-the-face';
 
 function readPreference(key: Preference): string | null {
   try { return localStorage.getItem('viber-mayhem:' + key); } catch { return null; }
@@ -35,7 +34,7 @@ export function readHubPreferences() {
 }
 
 type MiniGame = {
-  id: GameId | LocalMiniGameId;
+  id: GameId;
   title: string;
   cover: string;
   rules: readonly string[];
