@@ -378,7 +378,8 @@ function signBoard(mirrored: boolean): THREE.Mesh {
     new THREE.MeshBasicMaterial({ map: signTexture() }),
   );
   const x = HALF_WIDTH + .526;
-  board.position.set(mirrored ? -x : x, .90 + BASE_LIFT, 0);
+  // The board is added after the batch lift, so it keeps the furniture's world height.
+  board.position.set(mirrored ? -x : x, .90, 0);
   board.rotation.y = mirrored ? Math.PI / 2 : -Math.PI / 2;
   return board;
 }
