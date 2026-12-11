@@ -39,11 +39,20 @@ const countdown = element('countdown');
 const scoreNodes = [element('cream-score'), element('berry-score')];
 const query = new URLSearchParams(location.search);
 const debugMode = query.has('debug');
+
+// Online mode: this build is mounted in the Viber Mayhem shell. The server owns the
+// match; this page only renders snapshots and reports input.
+const onlineRound = query.has('online') ? Number(query.get('online')) : undefined;
+const onlineSeat = Number(query.get('you') ?? 0);
+const online = onlineRound !== undefined && Number.isSafeInteger(onlineRound);
+const localSeat = online ? (Number.isInteger(onlineSeat) ? onlineSeat : 0) : 0;
+const teamCameraId: CameraId = localSeat < 2 ? 'west' : 'east';
+
 const cameraSetting = 'viber-mayhem-pie-camera';
 const savedCamera = (() => { try { return localStorage.getItem(cameraSetting); } catch { return null; } })();
 const requestedCamera = debugMode
-  ? query.get('camera') ?? (CAMERA_IDS.includes(savedCamera as CameraId) ? savedCamera : 'south')
-  : 'west';
+  ? query.get('camera') ?? (CAMERA_IDS.includes(savedCamera as CameraId) ? savedCamera as CameraId : teamCameraId)
+  : teamCameraId;
 const yawQuery = Number(query.get('yaw'));
 const pitchQuery = Number(query.get('pitch'));
 const baseCamera = selectCamera(requestedCamera);
@@ -58,14 +67,8 @@ const fixedSeed = debugMode && query.has('seed') && Number.isSafeInteger(seedQue
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const match = new PieMatch(fixedSeed ?? randomSeed());
 
-// Online mode: this build is mounted in the Viber Mayhem shell. The server owns the
-// match; this page only renders snapshots and reports input.
-const onlineRound = query.has('online') ? Number(query.get('online')) : undefined;
-const onlineSeat = Number(query.get('you') ?? 0);
-const online = onlineRound !== undefined && Number.isSafeInteger(onlineRound);
 const remoteTargets = match.players.map(player => ({ ...player.pos }));
 let lastOnlineSend = -Infinity;
-const localSeat = online ? (Number.isInteger(onlineSeat) ? onlineSeat : 0) : 0;
 // Small visual-only prediction so input feels immediate between authoritative snapshots.
 const predicted = { x: 0, z: 0 };
 let consecutiveLayouts = 0;
@@ -125,14 +128,18 @@ try {
   graphicsMessage = 'Open Pie in the Face in a browser with WebGL 2 enabled.';
 }
 function applyCamera(id: CameraId, announce = true): void {
-  const preset = selectCamera(id);
+  // Online play always looks from the local team's side; debug builds can override.
+  const effective = online && !debugMode ? teamCameraId : id;
+  const preset = selectCamera(effective);
   camera = { ...preset };
   view?.setAngle(camera);
-  try { localStorage.setItem(cameraSetting, id); } catch { /* storage can be blocked */ }
-  for (const chip of document.querySelectorAll<HTMLElement>('[data-camera-choice]')) {
-    chip.dataset.selected = String(chip.dataset.cameraChoice === id);
+  if (!online || debugMode) {
+    try { localStorage.setItem(cameraSetting, effective); } catch { /* storage can be blocked */ }
   }
-  if (announce) message('Camera: ' + id.charAt(0).toUpperCase() + id.slice(1));
+  for (const chip of document.querySelectorAll<HTMLElement>('[data-camera-choice]')) {
+    chip.dataset.selected = String(chip.dataset.cameraChoice === effective);
+  }
+  if (announce && effective === id) message('Camera: ' + id.charAt(0).toUpperCase() + id.slice(1));
 }
 
 function cycleCamera(): void {

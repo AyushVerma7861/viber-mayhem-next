@@ -424,7 +424,7 @@ export function addKitchen(scene: THREE.Scene, mirrored: boolean): THREE.Object3
   return added;
 }
 
-export function addBakerySet(scene: THREE.Scene): void {
+export function addBakerySet(scene: THREE.Scene, mirrored = false): THREE.Object3D[] {
   setSurfaceMaps();
   const staticSet = new THREE.Group();
   const tiles = part(staticSet, new THREE.PlaneGeometry(1, 1), floor, 0, -1, 0, 110, 110, 1);
@@ -460,9 +460,14 @@ export function addBakerySet(scene: THREE.Scene): void {
   // Lift the merged meshes instead, or the bakery stays a full unit below the deck.
   const before = new Set(scene.children);
   batchMeshes(staticSet, scene, [floor]);
+  const added: THREE.Object3D[] = [];
   for (const child of scene.children) {
-    if (!before.has(child)) child.position.y += BASE_LIFT;
+    if (before.has(child)) continue;
+    if (mirrored && child instanceof THREE.Mesh) child.geometry = mirrorGeometry(child.geometry);
+    child.position.y += BASE_LIFT;
+    added.push(child);
   }
   tiles.geometry.dispose();
+  return added;
 }
 

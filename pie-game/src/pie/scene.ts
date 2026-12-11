@@ -541,6 +541,7 @@ export class BakeryView {
   private shakeAmount = 0;
   private readonly pools: THREE.Mesh[] = [];
   private readonly kitchens: THREE.Object3D[][] = [];
+  private readonly backdrops: THREE.Object3D[][] = [];
   private readonly crests: THREE.Mesh[] = [];
   private readonly aimRay = new THREE.Raycaster();
   private readonly deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAUNCH_Y);
@@ -563,7 +564,7 @@ export class BakeryView {
     const yaw = this.angle.yaw * Math.PI / 180;
     const reach = this.angle.dist ?? 32;
     const lateral = reach * Math.cos(pitch);
-    this.camera.position.set(-lateral * Math.cos(yaw), this.cameraLook.y + reach * Math.sin(pitch), lateral * Math.sin(yaw));
+    this.camera.position.set(this.angle.side * lateral * Math.cos(yaw), this.cameraLook.y + reach * Math.sin(pitch), lateral * Math.sin(yaw));
     this.camera.lookAt(this.cameraLook);
     this.camera.updateMatrixWorld();
     this.baseCameraPos.copy(this.camera.position);
@@ -581,7 +582,7 @@ export class BakeryView {
       tile.map = this.glaze;
     }
     this.setupLighting();
-    addBakerySet(this.scene);
+    this.backdrops.push(addBakerySet(this.scene, false), addBakerySet(this.scene, true));
     this.kitchens.push(addKitchen(this.scene, false), addKitchen(this.scene, true));
     this.hideNearKitchen();
     this.setupArenaEnvironment();
@@ -1024,9 +1025,11 @@ export class BakeryView {
   private hideNearKitchen(): void {
     const side = this.camera.position.x;
     const hidden = Math.abs(side) < 1 ? -1 : side < 0 ? 1 : 0;
-    this.kitchens.forEach((meshes, index) => {
-      for (const mesh of meshes) mesh.visible = hidden === -1 || index !== hidden;
-    });
+    for (const sets of [this.backdrops, this.kitchens]) {
+      sets.forEach((meshes, index) => {
+        for (const mesh of meshes) mesh.visible = hidden === -1 || index !== hidden;
+      });
+    }
   }
 
   /** Adds a decaying camera kick, used for impact feedback. */

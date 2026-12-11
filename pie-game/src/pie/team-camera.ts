@@ -1,13 +1,14 @@
 import type { Vec } from './simulation.ts';
 
-export type TeamCamera = { id: string; pitch: number; yaw: number; dist?: number };
+export type TeamCamera = { id: string; pitch: number; yaw: number; dist?: number; side: -1 | 1 };
 
 const teamCameras = [
-  { id: 'west', pitch: 21, yaw: 0, dist: 46 },
+  { id: 'west', pitch: 21, yaw: 0, dist: 46, side: -1 },
+  { id: 'east', pitch: 21, yaw: 0, dist: 46, side: 1 },
 ] as const;
 const radians = Math.PI / 180;
 
-export const CAMERA_IDS = ['west'] as const;
+export const CAMERA_IDS = ['west', 'east'] as const;
 export type CameraId = typeof CAMERA_IDS[number];
 
 export function selectCamera(id: string | null): TeamCamera {
@@ -23,8 +24,10 @@ export function courtDirection(input: Vec, camera: TeamCamera): Vec {
   const forward = -input.z / Math.sin(camera.pitch * radians);
   const yaw = camera.yaw * radians;
   const magnitude = strength / Math.hypot(right, forward);
+  // The east camera looks back across the court, so screen axes invert in world space.
+  const facing = -camera.side;
   return {
-    x: (forward * Math.cos(yaw) + right * Math.sin(yaw)) * magnitude,
-    z: (-forward * Math.sin(yaw) + right * Math.cos(yaw)) * magnitude,
+    x: (forward * Math.cos(yaw) + right * Math.sin(yaw)) * magnitude * facing,
+    z: (-forward * Math.sin(yaw) + right * Math.cos(yaw)) * magnitude * facing,
   };
 }

@@ -64,14 +64,15 @@ test('seeds mix the classic and shifted openings while replaying the same convey
 });
 
 test('team-side controls follow the screen and preserve analog strength', () => {
-  for (const id of ['team-side', 'mid', 'high']) {
-    const camera = selectCamera(id);
+  for (const id of ['west', 'east']) {
+    const camera = selectCamera(id as 'west' | 'east');
     const yaw = camera.yaw * Math.PI / 180;
     const pitch = camera.pitch * Math.PI / 180;
+    const facing = -camera.side;
     for (const input of [{ x: 1, z: 0 }, { x: 0, z: -1 }, { x: 1, z: -1 }, { x: -.24, z: .35 }]) {
       const move = courtDirection(input, camera);
-      const screenX = move.x * Math.sin(yaw) + move.z * Math.cos(yaw);
-      const screenZ = -(move.x * Math.cos(yaw) - move.z * Math.sin(yaw)) * Math.sin(pitch);
+      const screenX = (move.x * Math.sin(yaw) + move.z * Math.cos(yaw)) * facing;
+      const screenZ = -(move.x * Math.cos(yaw) - move.z * Math.sin(yaw)) * Math.sin(pitch) * facing;
       assert.ok(Math.abs(screenX * input.z - screenZ * input.x) < 1e-12);
       assert.ok(screenX * input.x + screenZ * input.z > 0);
       assert.ok(Math.abs(Math.hypot(move.x, move.z) - Math.min(1, Math.hypot(input.x, input.z))) < 1e-12);
