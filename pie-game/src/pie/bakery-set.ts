@@ -260,7 +260,7 @@ function wallShelf(set: THREE.Group): void {
 }
 
 
-function signTexture(mirrored = false): THREE.CanvasTexture {
+function signTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 128;
   const context = canvas.getContext('2d')!;
@@ -276,17 +276,7 @@ function signTexture(mirrored = false): THREE.CanvasTexture {
   context.font = '20px Georgia, serif';
   context.fillStyle = '#c39a72';
   context.fillText('BAKERY  ·  EST. 84', 256, 96);
-  // The mirrored set flips geometry in X. Flip its texture back so the sign reads correctly.
-  const source = mirrored ? document.createElement('canvas') : canvas;
-  if (mirrored) {
-    source.width = canvas.width;
-    source.height = canvas.height;
-    const flip = source.getContext('2d')!;
-    flip.translate(canvas.width, 0);
-    flip.scale(-1, 1);
-    flip.drawImage(canvas, 0, 0);
-  }
-  const map = new THREE.CanvasTexture(source);
+  const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   return map;
 }
@@ -372,20 +362,25 @@ function counterCat(set: THREE.Group): void {
   }
 }
 
-function shopSign(set: THREE.Group, mirrored = false): void {
+function shopSign(set: THREE.Group): void {
   const g = new THREE.Group();
   g.position.y = -1;
   set.add(g);
   // Mounted on the counter face: the wall band above it sits behind the scoreboard.
   const x = HALF_WIDTH + .56;
   bevel(g, brass, x, .90, 0, .05, .52, 2.72);
+}
+
+/** Kept out of the mirrored batch so the lettering always faces the camera correctly. */
+function signBoard(mirrored: boolean): THREE.Mesh {
   const board = new THREE.Mesh(
     new THREE.PlaneGeometry(2.58, .44),
-    new THREE.MeshBasicMaterial({ map: signTexture(mirrored) }),
+    new THREE.MeshBasicMaterial({ map: signTexture() }),
   );
-  board.position.set(x - .034, .90, 0);
-  board.rotation.y = -Math.PI / 2;
-  g.add(board);
+  const x = HALF_WIDTH + .526;
+  board.position.set(mirrored ? -x : x, .90 + BASE_LIFT, 0);
+  board.rotation.y = mirrored ? Math.PI / 2 : -Math.PI / 2;
+  return board;
 }
 
 function mirrorGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -458,7 +453,7 @@ export function addBakerySet(scene: THREE.Scene, mirrored = false): THREE.Object
     bevel(staticSet, opal, back - .615, 1.620, z, .066, .103, 1.38);
   }
   wallShelf(staticSet);
-  shopSign(staticSet, mirrored);
+  shopSign(staticSet);
   counterCat(staticSet);
   floorLitter(staticSet);
   marginProps(staticSet);
@@ -477,6 +472,9 @@ export function addBakerySet(scene: THREE.Scene, mirrored = false): THREE.Object
     child.position.y += BASE_LIFT;
     added.push(child);
   }
+  const board = signBoard(mirrored);
+  scene.add(board);
+  added.push(board);
   tiles.geometry.dispose();
   return added;
 }
