@@ -34,6 +34,14 @@ export class PieRound {
   }
 
   clear(seat: number): void {
+    this.active.delete(seat);
+    this.inputs[seat] = undefined;
+    this.lastTick[seat] = -Infinity;
+  }
+
+  /** A reconnecting player takes their Viber back from the bot. */
+  activate(seat: number): void {
+    this.active.add(seat);
     this.inputs[seat] = undefined;
     this.lastTick[seat] = -Infinity;
   }
@@ -43,7 +51,10 @@ export class PieRound {
     const seats = SEATS.map(seat => {
       if (!this.active.has(seat)) return undefined;
       // A silent seat coasts to idle rather than becoming a bot mid-round.
-      if (tick - this.lastTick[seat] > PIE_STALE_TICKS) return PIE_IDLE;
+      if (tick - this.lastTick[seat] > PIE_STALE_TICKS) {
+        this.inputs[seat] = PIE_IDLE;
+        return PIE_IDLE;
+      }
       return this.inputs[seat] ?? PIE_IDLE;
     });
     this.match.stepSeats(seats);

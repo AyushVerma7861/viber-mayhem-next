@@ -36,7 +36,10 @@ export type PieHostMessage =
   | { type: 'open'; you: number; roster: number[]; round?: number }
   | { type: 'snapshot'; snapshot: PieSnapshot }
   | { type: 'room' }
-  | { type: 'back' };
+  | { type: 'back' }
+  | { type: 'connection'; message: string }
+  | { type: 'start'; music: number; effects: number }
+  | { type: 'volume'; channel: 'music' | 'effects'; level: number };
 
 export type PieFrameMessage =
   | { type: 'ready' }

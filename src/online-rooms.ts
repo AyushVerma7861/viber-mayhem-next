@@ -750,9 +750,9 @@ export function createOnlineRooms(callbacks: Callbacks) {
       if (reconnect) {
         joined = await reclaimSeat(client, reconnect, current);
       } else if (route) {
-        joined = await client.joinById(route.code, { viber, pizza: true });
+        joined = await client.joinById(route.code, { viber, pizza: true, pie: true });
       } else {
-        joined = await client.create(ROOM_TYPE, { viber, game: requestedGame, pizza: true });
+        joined = await client.create(ROOM_TYPE, { viber, game: requestedGame, pizza: true, pie: true });
       }
       if (!joined) return;
       if (current === attempt) attach(joined, region, requestedGame);

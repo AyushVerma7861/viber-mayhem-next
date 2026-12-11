@@ -7,7 +7,7 @@ import { CAMERA_IDS, courtDirection, selectCamera, type CameraId, type TeamCamer
 import { planFrame } from './frame-clock.ts';
 import { createGameFullscreen } from './game-fullscreen.ts';
 import { coverLayoutForSeed, mixNextCoverSeed } from './round-seed.ts';
-import { HIT_STUN_TICKS, HZ, PieMatch, ROUND_TICKS, STEP, TEAMS, ZERO, LAUNCH_Y } from './simulation.ts';
+import { HIT_STUN_TICKS, HZ, MOVE_SPEED, PieMatch, ROUND_TICKS, STEP, TEAMS, ZERO, LAUNCH_Y } from './simulation.ts';
 import type { PieSnapshot } from './network-state.ts';
 import type { PieEvent, Vec } from './simulation.ts';
 import { VIBERS } from './vibers.ts';
@@ -38,20 +38,23 @@ const timeFill = element('time-fill');
 const countdown = element('countdown');
 const scoreNodes = [element('cream-score'), element('berry-score')];
 const query = new URLSearchParams(location.search);
+const debugMode = query.has('debug');
 const cameraSetting = 'viber-mayhem-pie-camera';
 const savedCamera = (() => { try { return localStorage.getItem(cameraSetting); } catch { return null; } })();
-const requestedCamera = query.get('camera') ?? (CAMERA_IDS.includes(savedCamera as CameraId) ? savedCamera : 'south');
+const requestedCamera = debugMode
+  ? query.get('camera') ?? (CAMERA_IDS.includes(savedCamera as CameraId) ? savedCamera : 'south')
+  : 'west';
 const yawQuery = Number(query.get('yaw'));
 const pitchQuery = Number(query.get('pitch'));
 const baseCamera = selectCamera(requestedCamera);
 let camera: TeamCamera = {
   ...baseCamera,
-  yaw: query.has('yaw') && Number.isFinite(yawQuery) ? yawQuery : baseCamera.yaw,
-  pitch: query.has('pitch') && Number.isFinite(pitchQuery) ? pitchQuery : baseCamera.pitch,
-  dist: query.has('dist') && Number.isFinite(Number(query.get('dist'))) ? Number(query.get('dist')) : baseCamera.dist,
+  yaw: debugMode && query.has('yaw') && Number.isFinite(yawQuery) ? yawQuery : baseCamera.yaw,
+  pitch: debugMode && query.has('pitch') && Number.isFinite(pitchQuery) ? pitchQuery : baseCamera.pitch,
+  dist: debugMode && query.has('dist') && Number.isFinite(Number(query.get('dist'))) ? Number(query.get('dist')) : baseCamera.dist,
 };
 const seedQuery = Number(query.get('seed'));
-const fixedSeed = query.has('seed') && Number.isSafeInteger(seedQuery) ? seedQuery >>> 0 : undefined;
+const fixedSeed = debugMode && query.has('seed') && Number.isSafeInteger(seedQuery) ? seedQuery >>> 0 : undefined;
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const match = new PieMatch(fixedSeed ?? randomSeed());
 
@@ -63,6 +66,8 @@ const online = onlineRound !== undefined && Number.isSafeInteger(onlineRound);
 const remoteTargets = match.players.map(player => ({ ...player.pos }));
 let lastOnlineSend = -Infinity;
 const localSeat = online ? (Number.isInteger(onlineSeat) ? onlineSeat : 0) : 0;
+// Small visual-only prediction so input feels immediate between authoritative snapshots.
+const predicted = { x: 0, z: 0 };
 let consecutiveLayouts = 0;
 const coarse = matchMedia('(pointer: coarse)');
 const orientation = matchMedia('(orientation: portrait)');
@@ -408,6 +413,7 @@ fullscreenButton.addEventListener('click', event => {
 });
 
 function setPause(value: boolean, reason = 'manual'): void {
+  if (online && value && reason === 'manual') return;
   if (!active() || (!value && needsLandscape())) return;
   paused = value;
   pauseReason = value ? reason : '';
@@ -441,6 +447,8 @@ function applyPieSnapshot(snapshot: PieSnapshot): void {
   match.crates = view.crates.map(crate => ({ ...crate }));
   match.ovens = view.ovens.map(oven => ({ ...oven, pos: { ...oven.pos } }));
   match.shots = view.shots.map(shot => ({ ...shot, pos: { ...shot.pos }, direction: { ...shot.direction } }));
+  predicted.x *= .35;
+  predicted.z *= .35;
   for (const event of snapshot.events) consume(event, performance.now());
 }
 
@@ -450,6 +458,14 @@ function postPieInput(move: Vec, aim: Vec, toss: boolean): void {
   // A throw is never throttled away.
   if (!toss && now - lastOnlineSend < 33) return;
   lastOnlineSend = now;
+  const lead = MOVE_SPEED * STEP * 2.2;
+  predicted.x += move.x * lead;
+  predicted.z += move.z * lead;
+  const reach = Math.hypot(predicted.x, predicted.z);
+  if (reach > .42) {
+    predicted.x *= .42 / reach;
+    predicted.z *= .42 / reach;
+  }
   window.parent.postMessage({
     type: 'input', round: onlineRound, toss,
     move: { x: move.x, z: move.z },
@@ -460,14 +476,51 @@ function postPieInput(move: Vec, aim: Vec, toss: boolean): void {
 if (online) {
   window.addEventListener('message', event => {
     if (event.origin !== location.origin || !event.data || typeof event.data !== 'object') return;
-    const data = event.data as { type?: string; snapshot?: PieSnapshot };
+    const data = event.data as {
+      type?: string; snapshot?: PieSnapshot; message?: string;
+      channel?: 'music' | 'effects'; level?: number; music?: number; effects?: number;
+    };
     if (data.type === 'snapshot' && data.snapshot) applyPieSnapshot(data.snapshot);
+    if (data.type === 'connection') showConnectionNotice(data.message ?? '');
+    if (data.type === 'volume' && data.channel && typeof data.level === 'number') {
+      applyHostVolume(data.channel, data.level);
+    }
+    if (data.type === 'start') {
+      if (typeof data.music === 'number') applyHostVolume('music', data.music);
+      if (typeof data.effects === 'number') applyHostVolume('effects', data.effects);
+    }
   });
   window.parent.postMessage({ type: 'ready' }, location.origin);
 }
 
+function showConnectionNotice(message: string): void {
+  let banner = document.getElementById('online-connection');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'online-connection';
+    banner.setAttribute('role', 'status');
+    Object.assign(banner.style, {
+      position: 'absolute', left: '50%', bottom: '18px', transform: 'translateX(-50%)',
+      padding: '8px 16px', borderRadius: '12px', background: 'rgba(36,22,28,.88)',
+      color: '#ffe8cf', font: '600 14px system-ui, sans-serif', zIndex: '20', pointerEvents: 'none',
+    });
+    stage.appendChild(banner);
+  }
+  banner.textContent = message;
+  banner.hidden = !message;
+}
+
+function applyHostVolume(channel: 'music' | 'effects', level: number): void {
+  if (!Number.isFinite(level)) return;
+  volumes[channel] = Math.max(0, Math.min(1, level));
+  const slider = element<HTMLInputElement>(channel + '-volume');
+  slider.value = String(Math.round(volumes[channel] * 100));
+  element(channel + '-value').textContent = slider.value + '%';
+  audio.setVolumes(volumes.music, volumes.effects);
+}
+
 function startRound(): void {
-  if (graphicsMessage || needsLandscape()) return;
+  if (online || graphicsMessage || needsLandscape()) return;
   unlockAudio();
   audio.clear();
   const nextSeed = match.phase === 'lobby'
@@ -545,6 +598,10 @@ document.addEventListener('pointerdown', event => {
 syncSoundButton();
 
 primary.addEventListener('click', () => {
+  if (online && match.phase === 'results') {
+    window.parent.postMessage({ type: 'room' }, location.origin);
+    return;
+  }
   if (paused) {
     unlockAudio();
     setPause(false);
@@ -605,9 +662,8 @@ for (const item of [coarse, orientation]) {
 
 function updateOverlay(now: number): void {
   const state = graphicsMessage ? 'graphics' : needsLandscape() ? 'rotate' :
-    online ? '' :
-      paused ? 'paused' : match.phase === 'lobby' ? 'lobby' :
-        match.phase === 'results' && now - resultAt >= 430 ? 'result' : '';
+    paused ? 'paused' : !online && match.phase === 'lobby' ? 'lobby' :
+      match.phase === 'results' && now - resultAt >= 430 ? 'result' : '';
   overlay.hidden = state === '';
   if (lastOverlay === state) return;
   lastOverlay = state;
@@ -634,10 +690,13 @@ function updateOverlay(now: number): void {
     case 'result': {
       title.textContent = match.winner === null ? 'It’s a tie!' : TEAMS[match.winner].name + ' wins!';
       const hits = match.players[localSeat].hits;
-      copy.textContent = hits === 1 ? 'You landed 1 hit for Cream.' : 'You landed ' + hits + ' hits for Cream.';
+      const teamName = TEAMS[localSeat < 2 ? 0 : 1].name;
+      copy.textContent = online
+        ? hits === 1 ? 'You landed 1 hit for ' + teamName + '.' : 'You landed ' + hits + ' hits for ' + teamName + '.'
+        : hits === 1 ? 'You landed 1 hit for Cream.' : 'You landed ' + hits + ' hits for Cream.';
       element('final-cream').textContent = String(match.scores[0]);
       element('final-berry').textContent = String(match.scores[1]);
-      primary.textContent = 'Play again';
+      primary.textContent = online ? 'Back to room' : 'Play again';
       primary.focus({ preventScroll: true });
       break;
     }
@@ -700,7 +759,7 @@ function updateUI(now: number): void {
   updateOverlay(now);
 }
 
-if (query.has('debug')) {
+if (debugMode) {
   Object.assign(globalThis, {
     readPieState: () => ({
       tick: match.tick, phase: match.phase, seed: match.seed, paused, pauseReason,
@@ -753,7 +812,18 @@ function frame(now: number): void {
     }
   }
   previousFrame = now;
+  const renderOffset = online ? { ...predicted } : undefined;
+  if (renderOffset) {
+    const own = match.players[localSeat];
+    own.pos = { x: own.pos.x + renderOffset.x, z: own.pos.z + renderOffset.z };
+  }
   view?.render(match, now, online || paused || !active() ? 1 : remainder / STEP, paused || match.phase === 'results');
+  if (renderOffset) {
+    const own = match.players[localSeat];
+    own.pos = { x: own.pos.x - renderOffset.x, z: own.pos.z - renderOffset.z };
+    predicted.x *= .93;
+    predicted.z *= .93;
+  }
   updateUI(now);
   if (query.get('debug') === 'overlay') {
     const debug = element('debug');

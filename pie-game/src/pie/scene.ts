@@ -99,7 +99,6 @@ const bouleMat = mat('#8f5327', 0, .60);
 const flourMat = mat('#eed9b4', 0, .82);
 const lavenderMat = mat('#8f89dd', 0, .55);
 const creamEnamelMat = mat('#f7e8d1', 0, .62);
-const berryFlagMat = mat('#8e5bb5', 0, .72);
 const jamMat = mat('#7b3fa0', .1, .34);
 const glazeMat = mat('#ff6fa0', .14, .38);
 const sprinkleMat = mat('#fff0f6', 0, .5);
@@ -282,36 +281,6 @@ function swirlRoughTexture(): THREE.CanvasTexture {
   }
   swirlRough = new THREE.CanvasTexture(canvas);
   return swirlRough;
-}
-
-let stakeTexture: THREE.CanvasTexture | undefined;
-function stakeBoard(): THREE.CanvasTexture {
-  if (stakeTexture) return stakeTexture;
-  const canvas = document.createElement('canvas');
-  canvas.width = 128; canvas.height = 96;
-  const context = canvas.getContext('2d')!;
-  context.fillStyle = '#8a5a34';
-  context.fillRect(0, 0, 128, 96);
-  context.fillStyle = '#f0dcb8';
-  context.textAlign = 'center';
-  context.font = 'bold 22px Georgia, serif';
-  context.fillText('SPECIAL', 64, 40);
-  context.fillText('BATCH', 64, 68);
-  stakeTexture = new THREE.CanvasTexture(canvas);
-  stakeTexture.colorSpace = THREE.SRGBColorSpace;
-  return stakeTexture;
-}
-
-function pennant(color: THREE.Material, w: number, h: number): THREE.Mesh {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.lineTo(-w, h * .42);
-  shape.lineTo(-w * .72, 0);
-  shape.lineTo(-w, -h * .42);
-  shape.closePath();
-  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), color);
-  mesh.material = color;
-  return mesh;
 }
 
 const CRATE_TOP = (h: number) => h + .05;   // goods sit on the crate's top tray

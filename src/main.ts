@@ -23,6 +23,7 @@ import { YardView } from './scene.ts';
 import { VIBERS, viberParty } from './vibers.ts';
 import kitchenCover from './assets/let-them-cook-cover.webp';
 import pizzaCover from './assets/pizza-party-cover.png';
+import pieCover from './assets/pie-in-the-face-cover.webp';
 import closingBellCover from './assets/closing-bell-camera-study-cover.webp';
 import { openBankHeist } from './bank-heist/game.ts';
 import { CLOSING_BELL_CAMERA_STUDY } from './bank-heist/arena.ts';
@@ -603,6 +604,7 @@ function openPie(you: number, roster: readonly number[], round?: number): void {
   pieRound = round;
   document.title = 'Pie in the Face · Viber Mayhem';
   pieScreen.open(you, roster, round);
+  pieScreen.send({ type: 'start', music: musicVolume / 100, effects: effectsVolume / 100 });
   syncAudioMix();
 }
 
@@ -999,6 +1001,7 @@ function setVolume(channel: AudioChannel, level: number): void {
     if (level) lastEffectsVolume = level;
   } else musicVolume = level;
   if (usesHub) saveHubPreference(`${channel}-volume`, String(level));
+  if (pieScreen.showing) pieScreen.send({ type: 'volume', channel, level });
   if (level && audio?.state !== 'running') unlockAudio();
   syncSound();
 }
@@ -1154,6 +1157,7 @@ if (usesHub) {
     connection(message) {
       onlineConnectionMessage = message;
       syncPizzaRoom();
+      pieScreen.send({ type: 'connection', message });
       if (message && !online?.connected) releaseControls();
     },
     actionNotice: message => announce(message, performance.now(), 2400),
@@ -1187,7 +1191,7 @@ if (usesHub) {
     }, {
       id: 'pie-in-the-face' as const,
       title: 'Pie in the Face',
-      cover: pizzaCover,
+      cover: pieCover,
       rules: [
         'Grab a pie from your rack before a rival does.',
         'Hold a direction to aim and tap throw. Pies arc over the belt.',

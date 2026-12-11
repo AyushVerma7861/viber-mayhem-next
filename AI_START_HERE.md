@@ -15,24 +15,25 @@ Requirements: Node.js 22.18 or newer.
 2. Run `npm ci` once.
 3. Run `npm run dev` and keep that terminal open.
 4. Open `http://127.0.0.1:5173/?four-game-preview=1` in a browser.
-5. Use the mini-game picker, then press **Play**. The two selected standalone builds show a **LOCAL PLAYTEST · BOTS ONLY** label. Use **Back to menu** above the game to stop it and return.
+5. Use the mini-game picker, then press **Play**. Closing Bell remains a local bot playtest; Pie in the Face now launches the authoritative online iframe when played from the shared lobby. Use **Back to menu** above the game to stop it and return.
 
 To open the normal local app without the two experiments, use `http://127.0.0.1:5173/`.
 
 ## Compatibility boundary
 
-- Let Them Cook and Pizza Party are the two game IDs known to the existing room server at this base commit.
-- Pie in the Face and Closing Bell open inside a same-origin iframe from their copied standalone HTML files. The wrapper unloads the iframe when returning to the menu.
-- Pie and Closing Bell are **local bot playtests only** here. Their presence in the picker does not add network messages, room-server simulations, online matchmaking, or multiplayer compatibility.
+- Let Them Cook, Pizza Party, Closing Bell and Pie in the Face are game IDs known to the room server.
+- Pizza Party and Pie in the Face open inside same-origin iframes. Both use authoritative room-side simulations; the wrapper unloads the iframe when returning to the menu.
+- Closing Bell remains a local bot playtest in this local copy. Pie in the Face is **online multiplayer**: `server/pie-round.ts` owns the match, and the iframe in `public/pie/index.html` renders snapshots.
 - The four-game picker requires the local Vite development server and `?four-game-preview=1`. The server-rendered online app does not enable this preview mode.
-- Keep the selected HTML builds intact. Their SHA-256 hashes are recorded in `STATUS.md`. For deeper iterative work, inspect/import each standalone game's editable source project before replacing the iframe adapter.
-- Do not deploy or push this local copy as a production change. Online support for Pie or Closing Bell requires separate authoritative server work and verification.
+- Keep the selected HTML builds intact. Rebuild Pie after source changes with `npm run build:pie` inside `pie-game/`, then `npm run build` at the project root to publish `/pie/` into `online-dist/`.
+- Do not deploy or push this local copy as a production change without the normal review. The online pie room has been smoke-tested with two simulated clients (`npm run test:pie-e2e` while a server is running).
 
 ## Where to continue
 
 - Let Them Cook and shared menu: `src/`
 - Pizza Party and its current room-side simulation: `pizza-party/` and `server/pizza-round.ts`
-- Room/server integration: `server/` and `src/online-*`
-- Selected standalone Pie build: `public/local-playtests/pie-bakery-visual-polish.html`
+- Pie in the Face and its room-side simulation: `pie-game/` and `server/pie-round.ts`
+- Room/server integration: `server/`, `src/online-*`, `src/pie-screen.ts`, and `tools/pie-e2e.mjs`
+- Online Pie build source: `pie-game/src/pie/`; published single-file build: `public/pie/index.html`
 - Selected standalone Closing Bell build: `public/local-playtests/closing-bell-camera-study.html`
 - Local-only menu/iframe adapter: `src/hub.ts`, `src/main.ts`, `src/local-playtest.ts`, and `src/local-playtest.css`

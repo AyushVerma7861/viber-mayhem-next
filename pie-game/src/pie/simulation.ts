@@ -215,6 +215,7 @@ export class PieMatch {
   conveyorOffset = 0; // For animated belt texture scrolling
 
   private bots: Bot[] = [];
+  private humanSeats = new Set<number>();
   private rng = 1;
   private nextShot = 0;
 
@@ -248,7 +249,7 @@ export class PieMatch {
   }
 
   botMode(id: number): BotMode | undefined {
-    return id === 0 ? undefined : this.bots[id]?.mode;
+    return this.humanSeats.has(id) ? undefined : this.bots[id]?.mode;
   }
 
   aimFor(player: Player): Vec { return player.facing; }
@@ -271,11 +272,13 @@ export class PieMatch {
 
   /** Local play: seat 0 is the human, seats 1-3 are bots. */
   step(input: PieInput): void {
+    this.humanSeats = new Set([0]);
     this.advance([input, undefined, undefined, undefined]);
   }
 
   /** Online play: one optional input per seat. A missing seat stays on bot control. */
   stepSeats(inputs: readonly (PieSeatInput | undefined)[]): void {
+    this.humanSeats = new Set(inputs.flatMap((input, seat) => input ? [seat] : []));
     this.advance(inputs);
   }
 
@@ -399,6 +402,7 @@ export class PieMatch {
       this.conveyorOffset = shift % 2;
     }
 
+    this.humanSeats.clear();
     this.bots = SPAWNS.map((_, id) => ({
       mode: 'seek-pie',
       thinkAt: READY_TICKS,

@@ -151,6 +151,7 @@ export class MayhemRoom extends Room {
     if (index < 0) return;
     this.seats[index].connected = true;
     this.seats[index].input = undefined;
+    this.pie?.activate(index);
     this.publishRoom();
   }
 
