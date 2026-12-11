@@ -50,6 +50,7 @@ export class MayhemRoom extends Room {
   private round = 0;
   private roundHumans = new Set<number>();
   private host = -1;
+  private readonly reconnecting = new Set<number>();
   private elapsed = 0;
   private lastUpdate = 0;
   private lastSnapshot = 0;
@@ -134,6 +135,7 @@ export class MayhemRoom extends Room {
   onDrop(client: Client) {
     const index = this.indexOf(client);
     if (index < 0) return;
+    this.reconnecting.add(index);
     const seat = this.seats[index];
     seat.connected = seat.ready = false;
     seat.input = undefined;
@@ -142,6 +144,7 @@ export class MayhemRoom extends Room {
     this.pie?.clear(index);
     this.publishRoom();
     void this.allowReconnection(client, RECONNECT_SECONDS).catch(() => {
+      this.reconnecting.delete(index);
       if (seat.session === client.sessionId && !seat.connected) this.release(index);
     });
   }
@@ -149,15 +152,24 @@ export class MayhemRoom extends Room {
   onReconnect(client: Client) {
     const index = this.indexOf(client);
     if (index < 0) return;
-    this.seats[index].connected = true;
-    this.seats[index].input = undefined;
+    this.reconnecting.delete(index);
+    const seat = this.seats[index];
+    seat.connected = true;
+    seat.input = undefined;
+    // The browser restarts its input counter after a reload. Accept the new
+    // stream from zero instead of rejecting every packet against the old one.
+    seat.lastSequence = -1;
+    seat.receivedAt = -Infinity;
+    seat.applied = null;
     this.pie?.activate(index);
     this.publishRoom();
   }
 
   onLeave(client: Client) {
     const index = this.indexOf(client);
-    if (index >= 0) this.release(index);
+    // A dropped socket can be followed by a stale leave event. Keep the seat
+    // reserved for the reconnection window instead of cancelling it.
+    if (index >= 0 && !this.reconnecting.has(index)) this.release(index);
   }
 
   private indexOf(client: Client) {
@@ -165,6 +177,7 @@ export class MayhemRoom extends Room {
   }
 
   private release(index: number) {
+    this.reconnecting.delete(index);
     const seat = this.seats[index];
     seat.connected = seat.ready = false;
     seat.input = undefined;

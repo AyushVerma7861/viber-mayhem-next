@@ -1123,7 +1123,7 @@ window.addEventListener('keyup', event => held.delete(event.code));
 if (usesHub) {
   localPreview = localPreviewEnabled ? createLocalPlaytest(returnToHub) : undefined;
   if (onlineEnabled) online = createOnlineRooms({
-    cover: game => game === 'pizza-party' ? pizzaCover : game === 'pie-in-the-face' ? pieCover : kitchenCover,
+    cover: game => game === 'pizza-party' ? pizzaCover : game === 'pie-in-the-face' ? pieCover : game === 'closing-bell' ? closingBellCover : kitchenCover,
     game: () => hub?.game ?? 'let-them-cook',
     ping(reading) {
       roomPing = reading;
