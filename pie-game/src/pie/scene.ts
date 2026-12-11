@@ -132,6 +132,71 @@ function stripedPaper(): THREE.CanvasTexture {
   return stripeTexture;
 }
 
+let swirlTop: THREE.CanvasTexture | undefined;
+let swirlSide: THREE.CanvasTexture | undefined;
+
+function swirlTopTexture(): THREE.CanvasTexture {
+  if (swirlTop) return swirlTop;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d')!;
+  const grad = c.createRadialGradient(64, 64, 6, 64, 64, 64);
+  grad.addColorStop(0, '#f6d9a0');
+  grad.addColorStop(.45, '#dc9a52');
+  grad.addColorStop(.82, '#b96f32');
+  grad.addColorStop(1, '#8d4d24');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, 128, 128);
+  // Cinnamon spiral: a dark rim, a lighter sugar line, and a warm centre.
+  c.lineCap = 'round';
+  for (const [color, width, inset] of [['#713716', 8, 0], ['#c98a4a', 4, 3], ['#f4dfae', 2, 6]] as const) {
+    c.beginPath();
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    for (let i = 0; i <= 90; i++) {
+      const t = i / 90;
+      const angle = t * Math.PI * 5.2;
+      const r = 6 + t * 48 - inset;
+      const x = 64 + Math.cos(angle) * r;
+      const y = 64 + Math.sin(angle) * r;
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+    c.stroke();
+  }
+  // Toasted speckles and sugar crystals.
+  for (let i = 0; i < 70; i++) {
+    const a = i * 2.399;
+    const r = 8 + (i % 13) * 4.2;
+    c.fillStyle = i % 3 === 0 ? '#fff1cf' : '#9c5728';
+    c.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2, 2);
+  }
+  swirlTop = new THREE.CanvasTexture(canvas);
+  swirlTop.colorSpace = THREE.SRGBColorSpace;
+  return swirlTop;
+}
+
+function swirlSideTexture(): THREE.CanvasTexture {
+  if (swirlSide) return swirlSide;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 64;
+  const c = canvas.getContext('2d')!;
+  const grad = c.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0, '#e0a55e');
+  grad.addColorStop(.4, '#c17e3c');
+  grad.addColorStop(.78, '#a55e2b');
+  grad.addColorStop(1, '#7d431e');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, 128, 64);
+  // Layered laminations around the side.
+  for (let i = 0; i < 9; i++) {
+    c.fillStyle = i % 2 === 0 ? 'rgba(255,226,170,.24)' : 'rgba(94,45,18,.22)';
+    c.fillRect(0, 5 + i * 6, 128, 3);
+  }
+  swirlSide = new THREE.CanvasTexture(canvas);
+  swirlSide.colorSpace = THREE.SRGBColorSpace;
+  return swirlSide;
+}
+
 let stakeTexture: THREE.CanvasTexture | undefined;
 function stakeBoard(): THREE.CanvasTexture {
   if (stakeTexture) return stakeTexture;
@@ -304,19 +369,27 @@ function crateGoods(w: number, d: number, h: number, foodType: number): CrateIte
       place(g, x, z, i * 2.1);
     }
   } else {
-    // Boules: six round loaves, sphere lifted by half its height so its base touches.
+    // Cinnamon swirls: textured laminated sides, a drawn spiral on top, sugar crystals.
+    const sideMat = new THREE.MeshStandardMaterial({ map: swirlSideTexture(), roughness: .68 });
+    const topMat = new THREE.MeshStandardMaterial({ map: swirlTopTexture(), roughness: .58 });
     const spots = [
       [.30, -.42], [.30, 0], [.30, .42],
       [-.30, -.21], [-.30, .21], [-.30, .62],
     ] as const;
-    const H = .150;
     for (const [i, [x, z]] of spots.entries()) {
       const g = new THREE.Group();
-      part(g, ballGeo, bouleMat, 0, H / 2, 0, .195, H, .195);
-      part(g, ballGeo, flourMat, 0, H - .012, 0, .148, .034, .148);
-      for (const rot of [.7, -.7]) {
-        const jam = box(g, jamMat, 0, H + .012, 0, .265, .034, .046);
-        jam.rotation.y = rot;
+      const side = new THREE.Mesh(new THREE.CylinderGeometry(.170, .152, .13, 20, 1, true), sideMat);
+      side.position.y = .065;
+      g.add(side);
+      const top = new THREE.Mesh(new THREE.CircleGeometry(.170, 20), topMat);
+      top.rotation.x = -Math.PI / 2;
+      top.position.y = .131;
+      g.add(top);
+      for (let k = 0; k < 5; k++) {
+        const a = i * 1.9 + k * 1.26;
+        const r = .04 + k * .024;
+        const sugar = box(g, sprinkleMat, Math.cos(a) * r, .134, Math.sin(a) * r, .018, .008, .018);
+        sugar.rotation.y = a;
       }
       bake(g);
       place(g, x, z, i * 1.9);
