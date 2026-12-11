@@ -134,67 +134,154 @@ function stripedPaper(): THREE.CanvasTexture {
 
 let swirlTop: THREE.CanvasTexture | undefined;
 let swirlSide: THREE.CanvasTexture | undefined;
+let swirlBump: THREE.CanvasTexture | undefined;
+let swirlRough: THREE.CanvasTexture | undefined;
 
 function swirlTopTexture(): THREE.CanvasTexture {
   if (swirlTop) return swirlTop;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
+  canvas.width = canvas.height = 256;
   const c = canvas.getContext('2d')!;
-  const grad = c.createRadialGradient(64, 64, 6, 64, 64, 64);
-  grad.addColorStop(0, '#f6d9a0');
-  grad.addColorStop(.45, '#dc9a52');
-  grad.addColorStop(.82, '#b96f32');
-  grad.addColorStop(1, '#8d4d24');
+  const grad = c.createRadialGradient(128, 128, 8, 128, 128, 128);
+  grad.addColorStop(0, '#f8dcab');
+  grad.addColorStop(.28, '#efc184');
+  grad.addColorStop(.52, '#d99450');
+  grad.addColorStop(.78, '#b76c31');
+  grad.addColorStop(.94, '#8e4a20');
+  grad.addColorStop(1, '#703715');
   c.fillStyle = grad;
-  c.fillRect(0, 0, 128, 128);
-  // Cinnamon spiral: a dark rim, a lighter sugar line, and a warm centre.
+  c.fillRect(0, 0, 256, 256);
+
+  // Uneven bake patches, so the surface isn't a perfect gradient.
+  for (let i = 0; i < 34; i++) {
+    const a = i * 2.399;
+    const r = 18 + (i % 11) * 9.5;
+    const x = 128 + Math.cos(a) * r;
+    const y = 128 + Math.sin(a) * r;
+    const radius = 9 + (i % 5) * 4;
+    const patch = c.createRadialGradient(x, y, 0, x, y, radius);
+    patch.addColorStop(0, i % 3 === 0 ? 'rgba(255,236,190,.22)' : 'rgba(91,43,16,.16)');
+    patch.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = patch;
+    c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  // Cinnamon spiral: caramelised groove, warm dough ridge, thin sugar glint.
   c.lineCap = 'round';
-  for (const [color, width, inset] of [['#713716', 8, 0], ['#c98a4a', 4, 3], ['#f4dfae', 2, 6]] as const) {
+  for (const [color, width, inset] of [
+    ['#5f2c11', 17, 0], ['#8c4a20', 11, 3], ['#d99a58', 6, 6], ['#f7e2b4', 2, 9],
+  ] as const) {
     c.beginPath();
     c.strokeStyle = color;
     c.lineWidth = width;
-    for (let i = 0; i <= 90; i++) {
-      const t = i / 90;
-      const angle = t * Math.PI * 5.2;
-      const r = 6 + t * 48 - inset;
-      const x = 64 + Math.cos(angle) * r;
-      const y = 64 + Math.sin(angle) * r;
+    for (let i = 0; i <= 150; i++) {
+      const t = i / 150;
+      const angle = t * Math.PI * 5.4;
+      const r = 9 + t * 96 - inset;
+      const x = 128 + Math.cos(angle) * r;
+      const y = 128 + Math.sin(angle) * r;
       if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
     }
     c.stroke();
   }
-  // Toasted speckles and sugar crystals.
-  for (let i = 0; i < 70; i++) {
+
+  // Toasted freckles and irregular sugar crystals with tiny highlights.
+  for (let i = 0; i < 150; i++) {
     const a = i * 2.399;
-    const r = 8 + (i % 13) * 4.2;
-    c.fillStyle = i % 3 === 0 ? '#fff1cf' : '#9c5728';
-    c.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2, 2);
+    const r = 10 + (i % 23) * 5.1;
+    const x = 128 + Math.cos(a) * r;
+    const y = 128 + Math.sin(a) * r;
+    c.fillStyle = i % 4 === 0 ? 'rgba(255,248,222,.9)' : 'rgba(112,55,20,.45)';
+    c.fillRect(x, y, i % 4 === 0 ? 3 : 2, i % 4 === 0 ? 3 : 2);
   }
+
   swirlTop = new THREE.CanvasTexture(canvas);
   swirlTop.colorSpace = THREE.SRGBColorSpace;
+  swirlTop.anisotropy = 8;
   return swirlTop;
 }
 
 function swirlSideTexture(): THREE.CanvasTexture {
   if (swirlSide) return swirlSide;
   const canvas = document.createElement('canvas');
-  canvas.width = 128; canvas.height = 64;
+  canvas.width = 256; canvas.height = 128;
   const c = canvas.getContext('2d')!;
-  const grad = c.createLinearGradient(0, 0, 0, 64);
-  grad.addColorStop(0, '#e0a55e');
-  grad.addColorStop(.4, '#c17e3c');
-  grad.addColorStop(.78, '#a55e2b');
-  grad.addColorStop(1, '#7d431e');
+  const grad = c.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#ebbb79');
+  grad.addColorStop(.28, '#d59a55');
+  grad.addColorStop(.62, '#b87337');
+  grad.addColorStop(.86, '#965124');
+  grad.addColorStop(1, '#71401c');
   c.fillStyle = grad;
-  c.fillRect(0, 0, 128, 64);
-  // Layered laminations around the side.
-  for (let i = 0; i < 9; i++) {
-    c.fillStyle = i % 2 === 0 ? 'rgba(255,226,170,.24)' : 'rgba(94,45,18,.22)';
-    c.fillRect(0, 5 + i * 6, 128, 3);
+  c.fillRect(0, 0, 256, 128);
+  // Laminated layers with slightly wavy, uneven edges.
+  for (let i = 0; i < 13; i++) {
+    c.fillStyle = i % 2 === 0 ? 'rgba(255,231,183,.26)' : 'rgba(80,36,12,.20)';
+    c.beginPath();
+    for (let x = 0; x <= 256; x += 8) {
+      const y = 6 + i * 9 + Math.sin(x * .07 + i) * 1.8;
+      if (x === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+    for (let x = 256; x >= 0; x -= 8) {
+      const y = 12 + i * 9 + Math.sin(x * .07 + i) * 1.8;
+      c.lineTo(x, y);
+    }
+    c.closePath();
+    c.fill();
   }
   swirlSide = new THREE.CanvasTexture(canvas);
   swirlSide.colorSpace = THREE.SRGBColorSpace;
+  swirlSide.anisotropy = 8;
   return swirlSide;
+}
+
+function swirlBumpTexture(): THREE.CanvasTexture {
+  if (swirlBump) return swirlBump;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = '#808080';
+  c.fillRect(0, 0, 256, 256);
+  c.lineCap = 'round';
+  for (const [shade, width, inset] of [['#3a3a3a', 14, 0], ['#c8c8c8', 6, 5]] as const) {
+    c.beginPath();
+    c.strokeStyle = shade;
+    c.lineWidth = width;
+    for (let i = 0; i <= 150; i++) {
+      const t = i / 150;
+      const angle = t * Math.PI * 5.4;
+      const r = 9 + t * 96 - inset;
+      const x = 128 + Math.cos(angle) * r;
+      const y = 128 + Math.sin(angle) * r;
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+    c.stroke();
+  }
+  for (let i = 0; i < 300; i++) {
+    const a = i * 2.399;
+    const r = 8 + (i % 29) * 4.2;
+    c.fillStyle = i % 2 ? '#9a9a9a' : '#6a6a6a';
+    c.fillRect(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 2, 2);
+  }
+  swirlBump = new THREE.CanvasTexture(canvas);
+  return swirlBump;
+}
+
+function swirlRoughTexture(): THREE.CanvasTexture {
+  if (swirlRough) return swirlRough;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = '#9a9a9a';
+  c.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 500; i++) {
+    const a = i * 2.399;
+    const r = (i % 60) * 1.9;
+    c.fillStyle = i % 3 === 0 ? '#d8d8d8' : '#6e6e6e';
+    c.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2, 2);
+  }
+  swirlRough = new THREE.CanvasTexture(canvas);
+  return swirlRough;
 }
 
 let stakeTexture: THREE.CanvasTexture | undefined;
@@ -370,8 +457,14 @@ function crateGoods(w: number, d: number, h: number, foodType: number): CrateIte
     }
   } else {
     // Cinnamon swirls: textured laminated sides, a drawn spiral on top, sugar crystals.
-    const sideMat = new THREE.MeshStandardMaterial({ map: swirlSideTexture(), roughness: .68 });
-    const topMat = new THREE.MeshStandardMaterial({ map: swirlTopTexture(), roughness: .58 });
+    const sideMat = new THREE.MeshPhysicalMaterial({
+      map: swirlSideTexture(), bumpMap: swirlBumpTexture(), bumpScale: .010,
+      roughness: .78, roughnessMap: swirlRoughTexture(), clearcoat: .10, clearcoatRoughness: .62,
+    });
+    const topMat = new THREE.MeshPhysicalMaterial({
+      map: swirlTopTexture(), bumpMap: swirlBumpTexture(), bumpScale: .022,
+      roughness: .66, roughnessMap: swirlRoughTexture(), clearcoat: .22, clearcoatRoughness: .38,
+    });
     const spots = [
       [.30, -.42], [.30, 0], [.30, .42],
       [-.30, -.21], [-.30, .21], [-.30, .62],
