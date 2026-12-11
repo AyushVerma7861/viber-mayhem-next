@@ -362,25 +362,6 @@ function crateBody(w: number, d: number, h: number, foodType: number): THREE.Gro
       wheel.rotation.z = Math.PI / 2;
     }
   }
-  if (foodType === 0) {
-    part(body, tubeGeo, woodDark, -w * .38, h + .40, d * .34, .026, .70, .026);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(.36, .26),
-      new THREE.MeshBasicMaterial({ map: stakeBoard() }));
-    board.position.set(-w * .38, h + .70, d * .34 + .020);
-    board.rotation.y = -Math.PI / 2;
-    body.add(board);
-  }
-  if (foodType === 1 || foodType === 3) {
-    const cream = foodType === 1;
-    const px = cream ? w * .38 : -w * .38;
-    const pz = -d * .38;
-    part(body, tubeGeo, woodDark, px, h + .52, pz, .020, .95, .020);
-    const flag = pennant(cream ? creamEnamelMat : berryFlagMat, .32, .20);
-    flag.position.set(px, h + .88, pz);
-    flag.rotation.y = -Math.PI / 2;
-    body.add(flag);
-    part(body, ballGeo, brassMat, px, h + 1.02, pz, .030, .030, .030);
-  }
   return body;
 }
 
