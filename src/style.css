@@ -454,7 +454,8 @@ kbd { min-width: 21px; padding: 2px 4px; text-align: center; border: 1px solid #
 @media (prefers-reduced-motion: reduce) {
   [data-arena="kitchen"] .overlay[data-results] .overlay-card { animation: none; }
 }
-#pizza-screen, #pizza-loading {
+#pizza-screen, #pizza-loading,
+#pie-screen, #pie-loading {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -462,10 +463,12 @@ kbd { min-width: 21px; padding: 2px 4px; text-align: center; border: 1px solid #
   border: 0;
   background: #1d302b;
 }
-#pizza-loading {
+#pizza-screen, #pie-screen { z-index: 60; }
+#pizza-loading, #pie-loading {
   display: grid;
   place-content: center;
   justify-items: center;
   gap: 12px;
   color: #fff2d3;
+  z-index: 61;
 }

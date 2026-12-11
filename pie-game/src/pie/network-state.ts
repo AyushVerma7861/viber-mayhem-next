@@ -42,6 +42,7 @@ export type PieHostMessage =
   | { type: 'volume'; channel: 'music' | 'effects'; level: number };
 
 export type PieFrameMessage =
+  | { type: 'mounted' }
   | { type: 'ready' }
   | { type: 'input'; round: number; move: Vec; aim?: { direction: Vec } | { point: Vec }; toss: boolean }
   | { type: 'room' }

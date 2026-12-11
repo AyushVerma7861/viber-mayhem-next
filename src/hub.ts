@@ -376,8 +376,7 @@ export function createHub(options: HubOptions) {
   syncViber();
   return {
     get game(): GameId {
-      const id = game.id;
-      return id === 'pie-in-the-face' ? 'let-them-cook' : id;
+      return game.id;
     },
     selectGame(id: GameId) {
       const selectedGame = options.games.find(candidate => candidate.id === id);

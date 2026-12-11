@@ -32,7 +32,8 @@ export function createPieScreen(handle: (message: PieFrameMessage) => void) {
     frame.title = 'Pie in the Face match';
     frame.allow = 'autoplay; fullscreen';
     frame.allowFullscreen = true;
-    frame.hidden = true;
+    // Visible immediately: the first-run control dialog must be reachable before 'ready'.
+    frame.hidden = false;
     const url = new URL('/pie/', location.href);
     url.searchParams.set('you', String(you));
     url.searchParams.set('roster', roster.join(','));
@@ -55,16 +56,17 @@ export function createPieScreen(handle: (message: PieFrameMessage) => void) {
     if (!frame || event.source !== frame.contentWindow || event.origin !== location.origin ||
         !event.data || typeof event.data !== 'object') return;
     const message = event.data as PieFrameMessage;
-    if (message.type !== 'ready') {
+    if (message.type !== 'ready' && message.type !== 'mounted') {
       if (loaded) handle(message);
       return;
     }
-    loaded = true;
-    loading?.remove();
-    frame.hidden = false;
-    for (const queued of pending) frame.contentWindow?.postMessage(queued, location.origin);
-    pending = [];
-    handle(message);
+    if (!loaded) {
+      loaded = true;
+      loading?.remove();
+      for (const queued of pending) frame.contentWindow?.postMessage(queued, location.origin);
+      pending = [];
+    }
+    if (message.type === 'ready') handle(message);
   });
 
   return {

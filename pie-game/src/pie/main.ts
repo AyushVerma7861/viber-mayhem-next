@@ -203,6 +203,13 @@ function queueToss(heading: Vec): void {
   if (isPlaying() && match.canToss(match.players[localSeat])) pendingThrow ??= heading;
 }
 
+let readyPosted = false;
+function postPieReady(): void {
+  if (!online || readyPosted) return;
+  readyPosted = true;
+  window.parent.postMessage({ type: 'ready' }, location.origin);
+}
+
 const controlsDialog = document.getElementById('controls-dialog') as HTMLDialogElement | null;
 if (controlsDialog) {
   controlsDialog.dataset.device = isTouch() ? 'touch' : 'desktop';
@@ -219,11 +226,15 @@ if (controlsDialog) {
     }
   });
   element('control-close').addEventListener('click', () => controlsDialog.close());
+  controlsDialog.addEventListener('close', postPieReady);
   changeControls.addEventListener('click', () => controlsDialog.showModal());
 }
 if (controlsDialog && savedControl === null && !isTouch() && typeof controlsDialog.showModal === 'function') {
   controlsDialog.showModal();
 }
+// The round clock starts when the shell receives 'ready'. Do not charge a player
+// for the first-run control choice.
+if (!controlsDialog?.open) postPieReady();
 
 let hitStreak = 0;
 let pointer: { x: number; y: number } | undefined;
@@ -474,6 +485,7 @@ function postPieInput(move: Vec, aim: Vec, toss: boolean): void {
 }
 
 if (online) {
+  window.parent.postMessage({ type: 'mounted' }, location.origin);
   window.addEventListener('message', event => {
     if (event.origin !== location.origin || !event.data || typeof event.data !== 'object') return;
     const data = event.data as {
@@ -490,7 +502,6 @@ if (online) {
       if (typeof data.effects === 'number') applyHostVolume('effects', data.effects);
     }
   });
-  window.parent.postMessage({ type: 'ready' }, location.origin);
 }
 
 function showConnectionNotice(message: string): void {
