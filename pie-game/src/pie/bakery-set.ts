@@ -260,7 +260,7 @@ function wallShelf(set: THREE.Group): void {
 }
 
 
-function signTexture(): THREE.CanvasTexture {
+function signTexture(mirrored = false): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 128;
   const context = canvas.getContext('2d')!;
@@ -276,7 +276,17 @@ function signTexture(): THREE.CanvasTexture {
   context.font = '20px Georgia, serif';
   context.fillStyle = '#c39a72';
   context.fillText('BAKERY  ·  EST. 84', 256, 96);
-  const map = new THREE.CanvasTexture(canvas);
+  // The mirrored set flips geometry in X. Flip its texture back so the sign reads correctly.
+  const source = mirrored ? document.createElement('canvas') : canvas;
+  if (mirrored) {
+    source.width = canvas.width;
+    source.height = canvas.height;
+    const flip = source.getContext('2d')!;
+    flip.translate(canvas.width, 0);
+    flip.scale(-1, 1);
+    flip.drawImage(canvas, 0, 0);
+  }
+  const map = new THREE.CanvasTexture(source);
   map.colorSpace = THREE.SRGBColorSpace;
   return map;
 }
@@ -362,7 +372,7 @@ function counterCat(set: THREE.Group): void {
   }
 }
 
-function shopSign(set: THREE.Group): void {
+function shopSign(set: THREE.Group, mirrored = false): void {
   const g = new THREE.Group();
   g.position.y = -1;
   set.add(g);
@@ -371,7 +381,7 @@ function shopSign(set: THREE.Group): void {
   bevel(g, brass, x, .90, 0, .05, .52, 2.72);
   const board = new THREE.Mesh(
     new THREE.PlaneGeometry(2.58, .44),
-    new THREE.MeshBasicMaterial({ map: signTexture() }),
+    new THREE.MeshBasicMaterial({ map: signTexture(mirrored) }),
   );
   board.position.set(x - .034, .90, 0);
   board.rotation.y = -Math.PI / 2;
@@ -448,7 +458,7 @@ export function addBakerySet(scene: THREE.Scene, mirrored = false): THREE.Object
     bevel(staticSet, opal, back - .615, 1.620, z, .066, .103, 1.38);
   }
   wallShelf(staticSet);
-  shopSign(staticSet);
+  shopSign(staticSet, mirrored);
   counterCat(staticSet);
   floorLitter(staticSet);
   marginProps(staticSet);
