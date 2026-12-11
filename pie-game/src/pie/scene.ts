@@ -293,15 +293,17 @@ function crateBody(w: number, d: number, h: number, foodType: number): THREE.Gro
   bevel(body, lavenderMat, 0, .045, 0, w + .04, .075, d + .04);
   box(body, ironMat, 0, .105, 0, w, .07, d);
   bevel(body, woodLight, 0, .105 + (h - .14) / 2, 0, w, h - .14, d);
-  // Slat grooves and alternating plank tones on the face the camera sees.
-  for (const [i, y] of [.24, .40, .56].entries()) {
-    box(body, woodDark, -w / 2 - .004, y, 0, .012, .026, d - .12);
-    bevel(body, i % 2 === 0 ? woodMid : woodPale, -w / 2 - .003, y + .08, 0, .014, .13, d - .14);
-  }
-  // Painted team band with brass studs, so the cart reads as bakery livery.
-  bevel(body, berryPaintMat, -w / 2 - .007, .315, 0, .014, .085, d - .16);
-  for (const z of [-.52, -.26, 0, .26, .52]) {
-    part(body, ballGeo, brassMat, -w / 2 - .012, .315, z, .028, .028, .028);
+  // Slat grooves, painted band and brass studs on both long faces, so the
+  // livery reads the same from either team camera.
+  for (const sx of [-1, 1]) {
+    for (const [i, y] of [.24, .40, .56].entries()) {
+      box(body, woodDark, sx * (w / 2 + .004), y, 0, .012, .026, d - .12);
+      bevel(body, i % 2 === 0 ? woodMid : woodPale, sx * (w / 2 + .003), y + .08, 0, .014, .13, d - .14);
+    }
+    bevel(body, berryPaintMat, sx * (w / 2 + .007), .315, 0, .014, .085, d - .16);
+    for (const z of [-.52, -.26, 0, .26, .52]) {
+      part(body, ballGeo, brassMat, sx * (w / 2 + .012), .315, z, .028, .028, .028);
+    }
   }
   // Corner posts with brass caps, top and bottom.
   for (const sx of [-1, 1]) {
@@ -376,8 +378,10 @@ function crateGoods(w: number, d: number, h: number, foodType: number): CrateIte
       part(g, tubeGeo, baguetteMat, 0, .50, 0, .098, .42, .098);
       part(g, ballGeo, baguetteMat, 0, .715, 0, .098, .066, .098);
       for (const dy of [-.12, 0, .12]) {
-        const score = box(g, scoreMat, -.088, .52 + dy, 0, .038, .096, .050);
-        score.rotation.x = .55;
+        for (const sx of [-1, 1]) {
+          const score = box(g, scoreMat, sx * .088, .52 + dy, 0, .038, .096, .050);
+          score.rotation.x = .55;
+        }
       }
       bake(g);
       g.rotation.z = (i % 2 ? 1 : -1) * .05;
