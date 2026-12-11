@@ -151,7 +151,7 @@ canvas.addEventListener('webglcontextlost', event => {
 const labels = VIBERS.map((viber, index) => {
   const label = document.createElement('span');
   label.className = 'marker';
-  label.dataset.you = String(index === 0);
+  label.dataset.you = String(index === localSeat);
   label.style.setProperty('--team', TEAMS[index < 2 ? 0 : 1].ink);
   label.textContent = index === localSeat ? 'YOU' : viber.name;
   element('markers').append(label);
@@ -357,7 +357,7 @@ function consume(event: PieEvent, now: number): void {
     case 'pickup':
       totals.pickups++;
       if (playerStats) playerStats[event.player].pickups++;
-      if (event.player === 0) {
+      if (event.player === localSeat) {
         if (finger) finger.pickupOffset = finger.offset;
         audio.tone(450, 890, .16, .095);
       }
@@ -370,18 +370,18 @@ function consume(event: PieEvent, now: number): void {
         stats.tosses++;
         stats.lastThrow = { position: { ...player.pos }, direction: { ...player.facing }, tick: match.tick };
       }
-      audio.tone(390, 120, .13, event.player === 0 ? .085 : .035);
+      audio.tone(390, 120, .13, event.player === localSeat ? .085 : .035);
       break;
     case 'splat': {
       totals.splats++;
       view?.impact(event, match.tick, match.players[event.player].pos);
-      audio.playSplat(event.player === 0 || event.by === 0 ? .71 : .52, soundPan(event.pos));
-      if (event.player === 0) {
+      audio.playSplat(event.player === localSeat || event.by === localSeat ? .71 : .52, soundPan(event.pos));
+      if (event.player === localSeat) {
         pendingThrow = undefined;
         hitStreak = 0;
         view?.shake(.22);
         message('You got splatted!');
-      } else if (event.by === 0) {
+      } else if (event.by === localSeat) {
         hitStreak++;
         view?.shake(.13 + Math.min(.12, hitStreak * .02));
         message(hitStreak >= 2 ? 'Direct hit! ×' + hitStreak : 'Direct hit! +1');
