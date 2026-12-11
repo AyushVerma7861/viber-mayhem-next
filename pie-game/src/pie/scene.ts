@@ -158,7 +158,7 @@ function pennant(color: THREE.Material, w: number, h: number): THREE.Mesh {
   return mesh;
 }
 
-const CRATE_FLOOR = .27;   // top of the crate insert the cargo rides on
+const CRATE_TOP = (h: number) => h + .05;   // goods sit on the crate's top tray
 
 function crateBody(w: number, d: number, h: number, foodType: number): THREE.Group {
   const body = new THREE.Group();
@@ -166,30 +166,31 @@ function crateBody(w: number, d: number, h: number, foodType: number): THREE.Gro
   bevel(body, lavenderMat, 0, .042, 0, w + .04, .07, d + .04);
   box(body, ironMat, 0, .088, 0, w - .02, .064, d - .02);
   const top = h;
-  const postH = top - CRATE_FLOOR;
+  const postH = top - CRATE_TOP(h);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const px = sx * (w / 2 - .06);
       const pz = sz * (d / 2 - .06);
-      box(body, woodLight, px, CRATE_FLOOR + postH / 2, pz, .12, postH, .12);
+      box(body, woodLight, px, CRATE_TOP(h) + postH / 2, pz, .12, postH, .12);
       for (const level of [.06, .94]) {
-        bevel(body, brassMat, px, CRATE_FLOOR + postH * level, pz, .145, .09, .145);
-        box(body, ironMat, px, CRATE_FLOOR + postH * level, pz + sz * .078, .03, .03, .015);
+        bevel(body, brassMat, px, CRATE_TOP(h) + postH * level, pz, .145, .09, .145);
+        box(body, ironMat, px, CRATE_TOP(h) + postH * level, pz + sz * .078, .03, .03, .015);
       }
     }
   }
   for (const level of [.22, .52, .82]) {
-    for (const sx of [-1, 1]) bevel(body, woodLight, sx * w / 2, CRATE_FLOOR + postH * level, 0, .06, postH * .22, d - .15);
-    for (const sz of [-1, 1]) bevel(body, woodLight, 0, CRATE_FLOOR + postH * level, sz * d / 2, w - .15, postH * .22, .06);
+    for (const sx of [-1, 1]) bevel(body, woodLight, sx * w / 2, CRATE_TOP(h) + postH * level, 0, .06, postH * .22, d - .15);
+    for (const sz of [-1, 1]) bevel(body, woodLight, 0, CRATE_TOP(h) + postH * level, sz * d / 2, w - .15, postH * .22, .06);
   }
   for (const sz of [-1, 1]) {
-    box(body, ironMat, 0, CRATE_FLOOR + postH * .62, sz * (d / 2 + .005), .30, .10, .03);
-    bevel(body, brassMat, 0, CRATE_FLOOR + postH * .62, sz * (d / 2 + .016), .34, .042, .012);
+    box(body, ironMat, 0, CRATE_TOP(h) + postH * .62, sz * (d / 2 + .005), .30, .10, .03);
+    bevel(body, brassMat, 0, CRATE_TOP(h) + postH * .62, sz * (d / 2 + .016), .34, .042, .012);
   }
-  bevel(body, woodDark, 0, .235, 0, w - .18, .05, d - .20);
-  bevel(body, brassMat, 0, .262, 0, w - .14, .012, d - .16);
-  bevel(body, creamEnamelMat, -w / 2 - .009, CRATE_FLOOR + postH * .58, 0, .02, .17, .38);
-  bevel(body, brassMat, -w / 2 - .014, CRATE_FLOOR + postH * .58, 0, .014, .195, .41);
+  // Shallow top tray: goods sit proud of the rim so they stay readable at this camera angle.
+  bevel(body, woodDark, 0, h + .012, 0, w - .12, .04, d - .14);
+  bevel(body, brassMat, 0, h + .036, 0, w - .06, .018, d - .08);
+  bevel(body, creamEnamelMat, -w / 2 - .009, CRATE_TOP(h) + postH * .58, 0, .02, .17, .38);
+  bevel(body, brassMat, -w / 2 - .014, CRATE_TOP(h) + postH * .58, 0, .014, .195, .41);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const wheel = part(body, tubeGeo, ironMat, sx * (w / 2 - .16), .028, sz * (d / 2 - .18), .058, .05, .058);
@@ -198,11 +199,11 @@ function crateBody(w: number, d: number, h: number, foodType: number): THREE.Gro
   }
   if (foodType === 0) {
     // Sheet 04: parchment under the pile, SPECIAL BATCH stake driven into the corner.
-    bevel(body, parchmentMat, 0, CRATE_FLOOR + .004, 0, w - .22, .008, d - .24);
-    part(body, tubeGeo, woodDark, -w * .36, CRATE_FLOOR + .34, d * .32, .024, .68, .024);
+    bevel(body, parchmentMat, 0, CRATE_TOP(h) + .004, 0, w - .22, .008, d - .24);
+    part(body, tubeGeo, woodDark, -w * .36, CRATE_TOP(h) + .34, d * .32, .024, .68, .024);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(.34, .24),
       new THREE.MeshBasicMaterial({ map: stakeBoard() }));
-    board.position.set(-w * .36, CRATE_FLOOR + .62, d * .32 + .018);
+    board.position.set(-w * .36, CRATE_TOP(h) + .62, d * .32 + .018);
     board.rotation.y = -Math.PI / 2;
     body.add(board);
   }
@@ -210,12 +211,12 @@ function crateBody(w: number, d: number, h: number, foodType: number): THREE.Gro
     const cream = foodType === 1;
     const px = cream ? w * .36 : -w * .36;
     const pz = -d * .36;
-    part(body, tubeGeo, woodDark, px, CRATE_FLOOR + .46, pz, .019, .92, .019);
+    part(body, tubeGeo, woodDark, px, CRATE_TOP(h) + .46, pz, .019, .92, .019);
     const flag = pennant(cream ? creamEnamelMat : berryFlagMat, .30, .19);
-    flag.position.set(px, CRATE_FLOOR + .80, pz);
+    flag.position.set(px, CRATE_TOP(h) + .80, pz);
     flag.rotation.y = -Math.PI / 2;
     body.add(flag);
-    part(body, ballGeo, brassMat, px, CRATE_FLOOR + .93, pz, .028, .028, .028);
+    part(body, ballGeo, brassMat, px, CRATE_TOP(h) + .93, pz, .028, .028, .028);
   }
   return body;
 }
@@ -235,85 +236,86 @@ function crateGoods(w: number, d: number, h: number, foodType: number): CrateIte
   };
 
   if (foodType === 0) {
-    // Sheet 04: a mounded pile of glazed and golden croissants on parchment.
-    const pile = [
-      [-.26, -.44, .35, 1], [.26, -.40, -.55, 0], [-.24, .30, .85, 1], [.25, .34, -.25, 0],
-      [-.12, -.10, .15, 1], [.14, -.02, .55, 0],
-      [-.02, .12, .25, 1], [.04, -.22, -.40, 0],
-    ] as const;
+    // Croissant: three fat rolls on a tight arc with real gaps, so the crescent
+    // silhouette survives at gameplay size. Bigger and fewer beats small and many.
+    const pile = [[-.28, -.44, .30, 1], [.26, -.36, -.45, 0], [-.24, .24, .80, 1], [.28, .36, -.20, 0], [0, -.04, .10, 1]] as const;
     for (const [i, [x, z, rot, glazed]] of pile.entries()) {
       const g = new THREE.Group();
-      for (let k = 0; k < 5; k++) {
-        const t = (k - 2) / 2;
-        const angle = t * .95;
-        const radius = .062 + .038 * (1 - Math.abs(t));
-        part(g, ballGeo, k % 2 === 0 ? croissantMat : croissantLight,
-          Math.sin(angle) * .138, (1 - Math.cos(angle)) * .138, 0, radius, radius * .80, radius * .95);
+      for (let k = 0; k < 3; k++) {
+        const t = (k - 1) / 1;
+        const angle = t * .78;
+        const radius = .105 - .022 * Math.abs(t);
+        part(g, ballGeo, k === 1 ? croissantLight : croissantMat,
+          Math.sin(angle) * .165, (1 - Math.cos(angle)) * .165, 0,
+          radius, radius * .78, radius * .92);
       }
       if (glazed) {
         for (let k = 0; k < 3; k++) {
-          const t = (k - 1) / 1.2;
-          part(g, ballGeo, glazeMat, Math.sin(t * .9) * .118, .052, 0, .060, .026, .074);
+          const t = (k - 1) / 1;
+          const angle = t * .78;
+          part(g, ballGeo, glazeMat, Math.sin(angle) * .165, (1 - Math.cos(angle)) * .165 + .055, 0,
+            .092 - .018 * Math.abs(t), .030, .080);
         }
-        for (let k = 0; k < 5; k++) {
-          box(g, sprinkleMat, -.078 + k * .040, .072, -.026 + (k % 2) * .052, .025, .010, .010);
+        for (let k = 0; k < 4; k++) {
+          box(g, sprinkleMat, -.06 + k * .042, .082, -.02 + (k % 2) * .045, .026, .011, .011);
         }
       }
       bake(g);
       g.rotation.x = -Math.PI / 2;
       g.rotation.z = rot;
-      add(g, x, z, CRATE_FLOOR + (i >= 4 ? (i >= 6 ? .26 : .13) : 0), rot * 3);
+      add(g, x, z, CRATE_TOP(h) + (i === 4 ? .16 : 0), rot * 3);
     }
   } else if (foodType === 1) {
-    // Sheet 02: five baguettes standing in striped sleeves, fanned across the cart.
-    const bundle = [[-.34, -.46, .12], [-.17, -.22, -.06], [0, .02, .03], [.17, .26, -.08], [.34, .48, .10]] as const;
+    // Baguette: long, fat, strongly slashed, standing in a striped sleeve.
+    const bundle = [[-.30, -.42, .10], [-.10, -.12, -.05], [.10, .16, .06], [.30, .44, -.08]] as const;
     for (const [x, z, tilt] of bundle) {
       const g = new THREE.Group();
-      part(g, latheGeo, sleevePaperMat, 0, .15, 0, .100, .30, .100);
-      bevel(g, brassMat, 0, .30, 0, .104, .018, .104);
-      part(g, tubeGeo, baguetteMat, 0, .53, 0, .072, .46, .072);
-      part(g, ballGeo, baguetteMat, 0, .765, 0, .072, .055, .072);
-      for (const dy of [-.17, 0, .17]) {
-        const score = box(g, scoreMat, -.064, .59 + dy, 0, .028, .095, .036);
+      part(g, latheGeo, sleevePaperMat, 0, .16, 0, .115, .32, .115);
+      bevel(g, brassMat, 0, .32, 0, .119, .020, .119);
+      part(g, tubeGeo, baguetteMat, 0, .60, 0, .088, .52, .088);
+      part(g, ballGeo, baguetteMat, 0, .855, 0, .088, .062, .088);
+      for (const dy of [-.16, 0, .16]) {
+        const score = box(g, scoreMat, -.078, .62 + dy, 0, .034, .105, .044);
         score.rotation.x = .55;
       }
       bake(g);
       g.rotation.z = tilt;
-      add(g, x, z, CRATE_FLOOR, tilt * 20);
+      add(g, x, z, CRATE_TOP(h), tilt * 20);
     }
   } else if (foodType === 2) {
-    // Sheet 05: six chunky bottles, collar wider than the body, cherry on top.
-    for (const [x, z] of [[-.32, -.38], [0, -.40], [.32, -.38], [-.32, .26], [0, .28], [.32, .26]] as const) {
+    // Bottle: wide body, overhanging collar, cream cap, cherry. Four big bottles read
+    // far better than six small ones.
+    for (const [x, z] of [[-.30, -.34], [.30, -.34], [-.30, .30], [.30, .30]] as const) {
       const g = new THREE.Group();
       const pink = x > .01;
       const bodyMat = pink ? bottlePinkMat : bottleCreamMat;
       const dripMat = pink ? bottleCreamMat : bottlePinkMat;
-      part(g, tubeGeo, bodyMat, 0, .21, 0, .086, .42, .086);
-      part(g, ballGeo, bodyMat, 0, .415, 0, .086, .05, .086);
-      part(g, tubeGeo, dripMat, 0, .448, 0, .104, .052, .104);
-      part(g, tubeGeo, dripMat, 0, .425, 0, .094, .028, .094);
-      part(g, ballGeo, bottleCreamMat, 0, .486, 0, .062, .052, .062);
-      part(g, ballGeo, cherryRedMat, 0, .546, 0, .030, .030, .030);
-      part(g, tubeGeo, pink ? lavenderMat : bottlePinkMat, 0, .24, 0, .090, .060, .090);
+      part(g, tubeGeo, bodyMat, 0, .24, 0, .115, .48, .115);
+      part(g, ballGeo, bodyMat, 0, .475, 0, .115, .060, .115);
+      part(g, tubeGeo, dripMat, 0, .512, 0, .138, .058, .138);
+      part(g, tubeGeo, dripMat, 0, .485, 0, .126, .030, .126);
+      part(g, ballGeo, bottleCreamMat, 0, .556, 0, .082, .066, .082);
+      part(g, ballGeo, cherryRedMat, 0, .628, 0, .038, .038, .038);
+      part(g, tubeGeo, pink ? lavenderMat : bottlePinkMat, 0, .27, 0, .120, .075, .120);
       bake(g);
-      add(g, x, z, CRATE_FLOOR, x * 12 + z * 7);
+      add(g, x, z, CRATE_TOP(h), x * 12 + z * 7);
     }
   } else {
-    // Sheet 03: boules stacked three deep, each scored with a jam cross.
+    // Boule: five big loaves, deep cross score, flour cap. A clear round silhouette
+    // with a bold X reads instantly; eight small ones did not.
     const layers: readonly (readonly [number, number, number])[] = [
-      [-.30, -.44, 0], [0, -.44, 0], [.30, -.44, 0], [-.15, .06, 0], [.15, .06, 0],
-      [-.15, -.19, .17], [.15, -.19, .17], [0, -.19, .34],
+      [-.28, -.42, 0], [.28, -.42, 0], [-.26, .22, 0], [.28, .24, 0], [0, -.10, .19],
     ];
     for (const [i, [x, z, lift]] of layers.entries()) {
       const g = new THREE.Group();
-      part(g, ballGeo, bouleMat, 0, 0, 0, .160, .118, .160);
-      part(g, ballGeo, flourMat, 0, .068, 0, .118, .028, .118);
-      for (const rot of [.62, -.62]) {
-        const jam = box(g, jamMat, 0, .092, 0, .205, .026, .034);
+      part(g, ballGeo, bouleMat, 0, 0, 0, .200, .150, .200);
+      part(g, ballGeo, flourMat, 0, .086, 0, .150, .034, .150);
+      for (const rot of [.7, -.7]) {
+        const jam = box(g, jamMat, 0, .112, 0, .270, .032, .044);
         jam.rotation.y = rot;
       }
       bake(g);
-      add(g, x, z, CRATE_FLOOR + lift, x * 11 + z * 7 + i);
+      add(g, x, z, CRATE_TOP(h) + lift, x * 11 + z * 7 + i);
     }
   }
   return items;
