@@ -54,7 +54,7 @@ const leftStations: readonly Vec[] = [
   { x: -7.59, z: -5.28 }, { x: -7.59, z: -2.26 },
   { x: -7.59, z: 2.26 }, { x: -7.59, z: 5.28 },
 ];
-export const OVEN_SPOTS: readonly Vec[] = [...leftStations, ...leftStations.map(p => ({ x: -p.x, z: p.z }))];
+export const OVEN_SPOTS: readonly Vec[] = [...leftStations, ...leftStations.map(p => ({ x: -p.x, z: -p.z }))];
 
 export type ConveyorCrate = {
   id: number;
@@ -76,8 +76,8 @@ export const COVERS = [
 export const SPAWNS: readonly Vec[] = [
   { x: -5.12, z: 1.78 },
   { x: -5.12, z: -1.78 },
-  { x: 4.65, z: 1.62 },
-  { x: 4.65, z: -1.62 },
+  { x: 5.12, z: -1.78 },
+  { x: 5.12, z: 1.78 },
 ];
 
 export type Player = {

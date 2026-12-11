@@ -372,47 +372,28 @@ function shopSign(set: THREE.Group): void {
 }
 
 /** Kept out of the mirrored batch so the lettering always faces the camera correctly. */
-function signBoard(mirrored: boolean): THREE.Mesh {
+function signBoard(opposite: boolean): THREE.Mesh {
   const board = new THREE.Mesh(
     new THREE.PlaneGeometry(2.58, .44),
     new THREE.MeshBasicMaterial({ map: signTexture() }),
   );
   const x = HALF_WIDTH + .526;
   // The board is added after the batch lift, so it keeps the furniture's world height.
-  board.position.set(mirrored ? -x : x, .90, 0);
-  board.rotation.y = mirrored ? Math.PI / 2 : -Math.PI / 2;
+  board.position.set(opposite ? -x : x, .90, 0);
+  board.rotation.y = opposite ? Math.PI / 2 : -Math.PI / 2;
   return board;
 }
 
-function mirrorGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
+function rotateGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  // 180° around Y gives both team cameras the same composition. Reflection would
+  // reverse left/right and make the two views feel like different rooms.
   const geometry = source.clone();
-  const position = geometry.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < position.count; i++) position.setX(i, -position.getX(i));
-  if (geometry.index) {
-    const index = geometry.index;
-    for (let i = 0; i < index.count; i += 3) {
-      const swap = index.getX(i + 1);
-      index.setX(i + 1, index.getX(i + 2));
-      index.setX(i + 2, swap);
-    }
-    index.needsUpdate = true;
-  } else {
-    const data = position.array as Float32Array;
-    for (let i = 0; i < position.count; i += 3) {
-      for (let c = 0; c < 3; c++) {
-        const swap = data[(i + 1) * 3 + c];
-        data[(i + 1) * 3 + c] = data[(i + 2) * 3 + c];
-        data[(i + 2) * 3 + c] = swap;
-      }
-    }
-  }
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
+  geometry.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI));
   return geometry;
 }
 
 /** The prep counter and both ovens, built as their own batch so the camera can hide the near one. */
-export function addKitchen(scene: THREE.Scene, mirrored: boolean): THREE.Object3D[] {
+export function addKitchen(scene: THREE.Scene, opposite: boolean): THREE.Object3D[] {
   setSurfaceMaps();
   const group = new THREE.Group();
   group.position.y = -1;
@@ -423,14 +404,14 @@ export function addKitchen(scene: THREE.Scene, mirrored: boolean): THREE.Object3
   const added: THREE.Object3D[] = [];
   for (const child of scene.children) {
     if (before.has(child) || !(child instanceof THREE.Mesh)) continue;
-    if (mirrored) child.geometry = mirrorGeometry(child.geometry);
+    if (opposite) child.geometry = rotateGeometry(child.geometry);
     child.position.y += BASE_LIFT;
     added.push(child);
   }
   return added;
 }
 
-export function addBakerySet(scene: THREE.Scene, mirrored = false): THREE.Object3D[] {
+export function addBakerySet(scene: THREE.Scene, opposite = false): THREE.Object3D[] {
   setSurfaceMaps();
   const staticSet = new THREE.Group();
   const tiles = part(staticSet, new THREE.PlaneGeometry(1, 1), floor, 0, -1, 0, 110, 110, 1);
@@ -469,11 +450,11 @@ export function addBakerySet(scene: THREE.Scene, mirrored = false): THREE.Object
   const added: THREE.Object3D[] = [];
   for (const child of scene.children) {
     if (before.has(child)) continue;
-    if (mirrored && child instanceof THREE.Mesh) child.geometry = mirrorGeometry(child.geometry);
+    if (opposite && child instanceof THREE.Mesh) child.geometry = rotateGeometry(child.geometry);
     child.position.y += BASE_LIFT;
     added.push(child);
   }
-  const board = signBoard(mirrored);
+  const board = signBoard(opposite);
   scene.add(board);
   added.push(board);
   tiles.geometry.dispose();

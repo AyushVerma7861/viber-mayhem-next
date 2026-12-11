@@ -4,7 +4,7 @@ import { planFrame } from '../src/pie/frame-clock.ts';
 import { coverLayoutForSeed, mixNextCoverSeed } from '../src/pie/round-seed.ts';
 import { courtDirection, selectCamera } from '../src/pie/team-camera.ts';
 import {
-  LAUNCH_Y, HALF_WIDTH, SHOT_REACH, SHOT_SPEED, HIT_GRACE_TICKS, HIT_STUN_TICKS, OVEN_SPOTS, PIE_REFILL_TICKS,
+  LAUNCH_Y, HALF_WIDTH, SHOT_REACH, SHOT_SPEED, HIT_GRACE_TICKS, HIT_STUN_TICKS, OVEN_SPOTS, PIE_REFILL_TICKS, SPAWNS,
   PLAYER_RADIUS, PieMatch, RAIL_HALF_WIDTH, READY_TICKS, ROUND_TICKS, ZERO,
 } from '../src/pie/simulation.ts';
 import type { PieEvent, PieInput, Vec } from '../src/pie/simulation.ts';
@@ -61,6 +61,17 @@ test('seeds mix the classic and shifted openings while replaying the same convey
   assert.equal(mixNextCoverSeed(21, 17, 1), 21);
   assert.equal(coverLayoutForSeed(mixNextCoverSeed(21, 17, 2)), 'shifted');
   assert.equal(coverLayoutForSeed(mixNextCoverSeed(20, 18, 2)), 'classic');
+});
+
+test('team halves are 180-degree rotations, not reflections', () => {
+  for (let i = 0; i < 4; i++) {
+    assert.equal(OVEN_SPOTS[i + 4].x, -OVEN_SPOTS[i].x);
+    assert.equal(OVEN_SPOTS[i + 4].z, -OVEN_SPOTS[i].z);
+  }
+  for (let i = 0; i < 2; i++) {
+    assert.equal(SPAWNS[i + 2].x, -SPAWNS[i].x);
+    assert.equal(SPAWNS[i + 2].z, -SPAWNS[i].z);
+  }
 });
 
 test('team-side controls follow the screen and preserve analog strength', () => {
