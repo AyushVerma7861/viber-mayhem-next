@@ -15,6 +15,7 @@ type Seat = {
   viber: number;
   session: string | null;
   client?: Client;
+  resumeToken: string;
   connected: boolean;
   ready: boolean;
   input?: OnlineInput;
@@ -45,7 +46,7 @@ export class MayhemRoom extends Room {
   private pieLoading: { seats: Set<number>; until: number } | undefined;
   private game: GameId = 'let-them-cook';
   private readonly seats: Seat[] = Array.from({ length: SEAT_COUNT }, (_, viber) => ({
-    viber, session: null, connected: false, ready: false, lastSequence: -1, receivedAt: -Infinity, applied: null,
+    viber, session: null, resumeToken: '', connected: false, ready: false, lastSequence: -1, receivedAt: -Infinity, applied: null,
   }));
   private phase: RoomPhase = 'waiting';
   private round = 0;
@@ -112,25 +113,35 @@ export class MayhemRoom extends Room {
     activeRooms--;
   }
 
-  onAuth(_client: Client, options: { pizza?: unknown; pie?: unknown } = {}) {
-    return this.phase === 'waiting' &&
+  onAuth(_client: Client, options: { pizza?: unknown; pie?: unknown; resume?: unknown } = {}) {
+    const resuming = typeof options.resume === 'string' &&
+      this.seats.some(seat => seat.resumeToken === options.resume);
+    return (this.phase === 'waiting' || resuming) &&
       (this.game !== 'pizza-party' || options.pizza === true) &&
       (this.game !== 'pie-in-the-face' || options.pie === true);
   }
 
-  onJoin(client: Client, options: { viber?: unknown } = {}) {
-    const seat = this.seats.findIndex(item => item.session === null);
-    if (seat < 0 || this.phase !== 'waiting') {
+  onJoin(client: Client, options: { viber?: unknown; resume?: unknown } = {}) {
+    const resumeIndex = typeof options.resume === 'string'
+      ? this.seats.findIndex(item => item.resumeToken === options.resume)
+      : -1;
+    const seat = resumeIndex >= 0 ? resumeIndex : this.seats.findIndex(item => item.session === null);
+    if (seat < 0 || (resumeIndex < 0 && this.phase !== 'waiting')) {
       client.leave();
       return;
     }
     const item = this.seats[seat];
+    item.resumeToken = randomBytes(12).toString('base64url');
     item.session = client.sessionId;
     item.client = client;
     item.connected = true;
     item.ready = false;
     if (this.host < 0) this.host = seat;
-    if (numberInRange(options.viber, SEAT_COUNT)) this.assignViber(seat, options.viber);
+    if (resumeIndex >= 0) {
+      this.pie?.activate(seat);
+      this.pizza?.clear(seat);
+      this.heist?.clear(seat);
+    } else if (numberInRange(options.viber, SEAT_COUNT)) this.assignViber(seat, options.viber);
     this.publishRoom();
   }
 
@@ -194,6 +205,7 @@ export class MayhemRoom extends Room {
     this.reconnecting.delete(index);
     const seat = this.seats[index];
     seat.client = undefined;
+    seat.resumeToken = '';
     seat.connected = seat.ready = false;
     seat.input = undefined;
     this.pizza?.clear(index);
@@ -212,6 +224,7 @@ export class MayhemRoom extends Room {
   private roomView(you: number): RoomView {
     return {
       code: this.roomId, game: this.game, phase: this.phase, round: this.round, host: this.host, you,
+      resumeToken: this.seats[you].resumeToken,
       seats: this.seats.map((seat, index) => ({
         viber: seat.viber, ready: seat.ready,
         kind: seat.connected ? 'human' : seat.session !== null ? 'away' :
@@ -300,7 +313,7 @@ export class MayhemRoom extends Room {
       this.pieLoading = { seats: new Set(humans), until: performance.now() + PIZZA_LOAD_TIMEOUT_MS };
     }
     else this.match.start(seed, humans);
-    void this.lock();
+    // Stay unlocked so resumed seats can rejoin by room code. onAuth rejects new joins.
     this.publishRoom();
     if (this.pizza) this.broadcast('pizza-snapshot', this.pizzaSnapshot(false));
     else if (this.pie) this.broadcast('pie-snapshot', this.pie.snapshot(this.round, false));

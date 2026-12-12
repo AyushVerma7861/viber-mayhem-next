@@ -244,8 +244,20 @@ export function createOnlineRooms(callbacks: Callbacks) {
     } catch { /* An invalid local seat can be joined normally. */ }
   }
 
-  function saveSeat(joined: Room, region: GameRegion) {
-    storage(JSON.stringify({ region: region.id, origin: region.origin, code: joined.roomId, token: joined.reconnectionToken }));
+  function resumeToken(route: RoomRoute): string | undefined {
+    try {
+      const seat = JSON.parse(storage() ?? 'null');
+      if (seat?.region === route.region.id && seat.origin === route.region.origin && seat.code === route.code &&
+        typeof seat.resume === 'string') return seat.resume;
+    } catch { /* Fall back to the SDK token. */ }
+    return undefined;
+  }
+
+  function saveSeat(joined: Room, region: GameRegion, resume?: string) {
+    storage(JSON.stringify({
+      region: region.id, origin: region.origin, code: joined.roomId,
+      token: joined.reconnectionToken, resume,
+    }));
   }
 
   async function fetchDirectory() {
@@ -541,6 +553,7 @@ export function createOnlineRooms(callbacks: Callbacks) {
     joined.onMessage('room', (received: RoomView) => {
       if (room !== joined) return;
       const state = { ...received, game: received.game ?? 'let-them-cook' };
+      if (state.resumeToken) saveSeat(joined, region, state.resumeToken);
       if (requestedGame === 'pizza-party' && state.game !== requestedGame) {
         forget();
         notice('Pizza Party is still being updated in this region. Choose another region or try again shortly.');
@@ -721,6 +734,7 @@ export function createOnlineRooms(callbacks: Callbacks) {
     notice(input === undefined ? 'Finding a server…' : 'Opening room…');
     const viber = VIBERS.indexOf(callbacks.selected());
     let reconnect: string | undefined;
+    let resume: string | undefined;
     try {
       await loadDirectory();
       if (current !== attempt) return;
@@ -739,33 +753,45 @@ export function createOnlineRooms(callbacks: Callbacks) {
       if (!route && !selected) await checkPing();
       if (current !== attempt) return;
       const region = route?.region ?? selected ?? preferredRegion(directory, pings);
-      reconnect = route && reconnectToken(route);
+      resume = route ? resumeToken(route) : undefined;
+      reconnect = route && !resume ? reconnectToken(route) : undefined;
       const client = new Client(region.origin, {
-        fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(reconnect ? 3500 : 10000) }),
+        fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(reconnect || resume ? 3500 : 10000) }),
       });
       if (route) codeInput.value = roomCode(route.code, region);
-      if (!reconnect && !await waitForRegion(client, region, current)) {
+      if (!reconnect && !resume && !await waitForRegion(client, region, current)) {
         if (current === attempt) notice('The game server did not answer. Try again or choose another region.');
         return;
       }
       if (current !== attempt) return;
-      notice(reconnect ? 'Rejoining your room…' : route ? 'Joining room…' : 'Creating room…');
+      notice(reconnect || resume ? 'Rejoining your room…' : route ? 'Joining room…' : 'Creating room…');
       const requestedGame = input === undefined ? callbacks.game() : undefined;
       let joined: Room | undefined;
-      if (reconnect) {
-        joined = await reclaimSeat(region, reconnect, current);
-      } else if (route) {
+      if (resume && route) {
+        try {
+          joined = await client.joinById(route.code, { viber, pizza: true, pie: true, resume });
+        } catch {
+          storage('');
+          notice('Seat expired. Joining again…');
+        }
+      }
+      if (!joined && reconnect) joined = await reclaimSeat(region, reconnect, current);
+      if (!joined && route) {
         joined = await client.joinById(route.code, { viber, pizza: true, pie: true });
-      } else {
+      }
+      if (!joined && !route) {
         joined = await client.create(ROOM_TYPE, { viber, game: requestedGame, pizza: true, pie: true });
       }
-      if (!joined) return;
+      if (!joined) {
+        notice(route ? 'Could not rejoin. Ask the host to invite you again.' : 'Could not create a room. Try again.');
+        return;
+      }
       if (current === attempt) attach(joined, region, requestedGame);
       else void joined.leave().catch(() => {});
     } catch (error) {
       if (current !== attempt) return;
-      if (reconnect) storage('');
-      if (reconnect) notice('Could not restore your seat. Try joining the room again.');
+      if (reconnect || resume) storage('');
+      if (reconnect || resume) notice('Could not restore your seat. Try joining the room again.');
       else if (error instanceof MatchMakeError && error.code === ROOM_SERVER_BUSY) {
         notice('This server is busy. Try again soon or choose another region.');
       } else if (input !== undefined) {

@@ -22,6 +22,7 @@ export interface RoomView {
   round: number;
   host: number;
   you: number;
+  resumeToken?: string;
   seats: RoomSeat[];
 }
 export interface Snapshot {
