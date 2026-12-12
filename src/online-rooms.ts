@@ -693,14 +693,19 @@ export function createOnlineRooms(callbacks: Callbacks) {
     updateConnection('');
   }
 
-  async function reclaimSeat(client: Client, token: string, current: number): Promise<Room | undefined> {
+  async function reclaimSeat(region: GameRegion, token: string, current: number): Promise<Room | undefined> {
     const until = performance.now() + RECONNECT_SECONDS * 1000;
+    // A refresh can reach matchmaking before the old socket has closed.
+    await new Promise(resolve => window.setTimeout(resolve, 300));
     while (current === attempt) {
+      // A failed SDK client can cache its connection state; use a fresh one each try.
+      const client = new Client(region.origin, {
+        fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(3500) }),
+      });
       try {
         return await client.reconnect(token);
       } catch (error) {
         if (performance.now() + 1000 >= until) throw error;
-        // A refresh can reach matchmaking before the old socket has closed.
         await new Promise(resolve => window.setTimeout(resolve, 1000));
       }
     }
@@ -748,7 +753,7 @@ export function createOnlineRooms(callbacks: Callbacks) {
       const requestedGame = input === undefined ? callbacks.game() : undefined;
       let joined: Room | undefined;
       if (reconnect) {
-        joined = await reclaimSeat(client, reconnect, current);
+        joined = await reclaimSeat(region, reconnect, current);
       } else if (route) {
         joined = await client.joinById(route.code, { viber, pizza: true, pie: true });
       } else {

@@ -13,7 +13,8 @@
     "online": "node server/index.ts",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test test/simulation.test.ts test/kitchen.test.ts test/frame-clock.test.ts test/online-movement.test.ts test/online-regions.test.ts test/pizza-room.test.ts test/pie-room.test.ts test/bank-heist.test.ts test/heist-room.test.ts pizza-party/simulation.test.ts pizza-party/contact.test.ts pizza-party/opening-orders.test.ts",
-    "test:pie-e2e": "node tools/pie-e2e.mjs"
+    "test:pie-e2e": "node tools/pie-e2e.mjs",
+    "test:pie-reconnect-e2e": "node tools/pie-reconnect-e2e.mjs"
   },
   "dependencies": {
     "@colyseus/core": "0.18.29",

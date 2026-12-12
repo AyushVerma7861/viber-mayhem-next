@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Room, ServerError } from '@colyseus/core';
+import { CloseCode, Room, ServerError } from '@colyseus/core';
 import type { Client } from '@colyseus/core';
 import { KITCHEN_ARENA } from '../src/arena.ts';
 import { HZ, Match } from '../src/simulation.ts';
@@ -14,6 +14,7 @@ import { CLOSING_BELL_CAMERA_STUDY } from '../src/bank-heist/arena.ts';
 type Seat = {
   viber: number;
   session: string | null;
+  client?: Client;
   connected: boolean;
   ready: boolean;
   input?: OnlineInput;
@@ -125,6 +126,7 @@ export class MayhemRoom extends Room {
     }
     const item = this.seats[seat];
     item.session = client.sessionId;
+    item.client = client;
     item.connected = true;
     item.ready = false;
     if (this.host < 0) this.host = seat;
@@ -134,9 +136,15 @@ export class MayhemRoom extends Room {
 
   onDrop(client: Client) {
     const index = this.indexOf(client);
-    if (index < 0) return;
-    this.reconnecting.add(index);
+    if (index < 0 || this.seats[index].client !== client) return;
+    this.holdSeatForReconnect(index, client);
+  }
+
+  /** Park the seat briefly so a reload or network drop can resume it. */
+  private holdSeatForReconnect(index: number, client: Client): void {
+    if (this.reconnecting.has(index)) return;
     const seat = this.seats[index];
+    this.reconnecting.add(index);
     seat.connected = seat.ready = false;
     seat.input = undefined;
     this.pizza?.clear(index);
@@ -154,6 +162,7 @@ export class MayhemRoom extends Room {
     if (index < 0) return;
     this.reconnecting.delete(index);
     const seat = this.seats[index];
+    seat.client = client;
     seat.connected = true;
     seat.input = undefined;
     // The browser restarts its input counter after a reload. Accept the new
@@ -165,11 +174,16 @@ export class MayhemRoom extends Room {
     this.publishRoom();
   }
 
-  onLeave(client: Client) {
+  onLeave(client: Client, code?: number) {
     const index = this.indexOf(client);
-    // A dropped socket can be followed by a stale leave event. Keep the seat
-    // reserved for the reconnection window instead of cancelling it.
-    if (index >= 0 && !this.reconnecting.has(index)) this.release(index);
+    if (index < 0 || this.seats[index].client !== client) return;
+    if (code === CloseCode.CONSENTED) {
+      this.release(index);
+      return;
+    }
+    // Some reloads reach onLeave without onDrop. The reconnect contract still
+    // applies to non-consented closes, so hold the seat rather than releasing it.
+    this.holdSeatForReconnect(index, client);
   }
 
   private indexOf(client: Client) {
@@ -179,6 +193,7 @@ export class MayhemRoom extends Room {
   private release(index: number) {
     this.reconnecting.delete(index);
     const seat = this.seats[index];
+    seat.client = undefined;
     seat.connected = seat.ready = false;
     seat.input = undefined;
     this.pizza?.clear(index);
