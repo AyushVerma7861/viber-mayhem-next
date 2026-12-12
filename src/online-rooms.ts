@@ -895,6 +895,7 @@ export function createOnlineRooms(callbacks: Callbacks) {
   });
   function leave() {
     const leaving = room;
+    if (leaving && connected) leaving.send('leave-intent');
     forget();
     void leaving?.leave().catch(() => {});
     callbacks.left();

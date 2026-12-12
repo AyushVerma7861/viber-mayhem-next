@@ -16,6 +16,8 @@ type Seat = {
   session: string | null;
   client?: Client;
   resumeToken: string;
+  intentionalLeave: boolean;
+  eraseTimer?: ReturnType<typeof setTimeout>;
   connected: boolean;
   ready: boolean;
   input?: OnlineInput;
@@ -30,6 +32,7 @@ const PIZZA_LOAD_TIMEOUT_MS = 12000;
 const MAX_ROOMS = Number(process.env.MAYHEM_MAX_ROOMS ?? 8);
 if (!Number.isSafeInteger(MAX_ROOMS) || MAX_ROOMS < 1) throw new Error('MAYHEM_MAX_ROOMS must be a positive integer.');
 const ROOM_CREATION_WINDOW_MS = 10000;
+const RESUME_WINDOW_SECONDS = 60;
 const roomCreations: number[] = [];
 let activeRooms = 0;
 const numberInRange = (v: unknown, max: number): v is number =>
@@ -46,7 +49,7 @@ export class MayhemRoom extends Room {
   private pieLoading: { seats: Set<number>; until: number } | undefined;
   private game: GameId = 'let-them-cook';
   private readonly seats: Seat[] = Array.from({ length: SEAT_COUNT }, (_, viber) => ({
-    viber, session: null, resumeToken: '', connected: false, ready: false, lastSequence: -1, receivedAt: -Infinity, applied: null,
+    viber, session: null, resumeToken: '', intentionalLeave: false, eraseTimer: undefined, connected: false, ready: false, lastSequence: -1, receivedAt: -Infinity, applied: null,
   }));
   private phase: RoomPhase = 'waiting';
   private round = 0;
@@ -89,6 +92,10 @@ export class MayhemRoom extends Room {
       this.onMessage('ready', (client, value: unknown) => this.ready(client, value));
       this.onMessage('start', client => this.startRound(client));
       this.onMessage('waiting', client => this.openWaitingRoom(client));
+      this.onMessage('leave-intent', client => {
+        const index = this.indexOf(client);
+        if (index >= 0) this.seats[index].intentionalLeave = true;
+      });
       this.onMessage('input', (client, value: unknown) => this.acceptInput(client, value));
       this.onMessage('pizza-loaded', (client, round: unknown) => {
         if (round === this.round && this.pizzaLoading) this.pizzaLoading.seats.delete(this.indexOf(client));
@@ -131,7 +138,10 @@ export class MayhemRoom extends Room {
       return;
     }
     const item = this.seats[seat];
+    if (item.eraseTimer) clearTimeout(item.eraseTimer);
+    item.eraseTimer = undefined;
     item.resumeToken = randomBytes(12).toString('base64url');
+    item.intentionalLeave = false;
     item.session = client.sessionId;
     item.client = client;
     item.connected = true;
@@ -162,10 +172,14 @@ export class MayhemRoom extends Room {
     this.heist?.clear(index);
     this.pie?.clear(index);
     this.publishRoom();
-    void this.allowReconnection(client, RECONNECT_SECONDS).catch(() => {
-      this.reconnecting.delete(index);
-      if (seat.session === client.sessionId && !seat.connected) this.release(index);
-    });
+    // The SDK reservation is only a fallback. Our resume token owns the seat
+    // lifetime, because browser reloads can invalidate SDK reservations early.
+    void this.allowReconnection(client, RECONNECT_SECONDS).catch(() => {});
+    if (seat.eraseTimer) clearTimeout(seat.eraseTimer);
+    const token = seat.resumeToken;
+    seat.eraseTimer = setTimeout(() => {
+      if (!seat.connected && seat.resumeToken === token) this.release(index);
+    }, RESUME_WINDOW_SECONDS * 1000);
   }
 
   onReconnect(client: Client) {
@@ -173,6 +187,8 @@ export class MayhemRoom extends Room {
     if (index < 0) return;
     this.reconnecting.delete(index);
     const seat = this.seats[index];
+    if (seat.eraseTimer) clearTimeout(seat.eraseTimer);
+    seat.eraseTimer = undefined;
     seat.client = client;
     seat.connected = true;
     seat.input = undefined;
@@ -188,7 +204,7 @@ export class MayhemRoom extends Room {
   onLeave(client: Client, code?: number) {
     const index = this.indexOf(client);
     if (index < 0 || this.seats[index].client !== client) return;
-    if (code === CloseCode.CONSENTED) {
+    if (code === CloseCode.CONSENTED && this.seats[index].intentionalLeave) {
       this.release(index);
       return;
     }
@@ -202,10 +218,13 @@ export class MayhemRoom extends Room {
   }
 
   private release(index: number) {
-    this.reconnecting.delete(index);
     const seat = this.seats[index];
+    if (seat.eraseTimer) clearTimeout(seat.eraseTimer);
+    seat.eraseTimer = undefined;
+    this.reconnecting.delete(index);
     seat.client = undefined;
     seat.resumeToken = '';
+    seat.intentionalLeave = false;
     seat.connected = seat.ready = false;
     seat.input = undefined;
     this.pizza?.clear(index);
