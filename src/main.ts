@@ -494,6 +494,8 @@ function playFromHub(pingPreview = false): void {
 }
 
 function playClosingBellFromHub(): void {
+  activateMatch();
+  if (!canPlayInLandscape()) return;
   inHub = false;
   hub?.hide();
   syncAudioMix();
@@ -521,6 +523,7 @@ function receiveHeistSnapshot(snapshot: HeistSnapshot): void {
 }
 
 function openClosingBellOnline(round: number): void {
+  if (!canPlayInLandscape()) return;
   heistClose?.();
   heistClose = undefined;
   online?.close();

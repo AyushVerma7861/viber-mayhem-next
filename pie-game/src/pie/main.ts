@@ -75,7 +75,7 @@ let consecutiveLayouts = 0;
 const coarse = matchMedia('(pointer: coarse)');
 const orientation = matchMedia('(orientation: portrait)');
 let touchMode: boolean | undefined;
-const isTouch = () => touchMode ?? (coarse.matches && navigator.maxTouchPoints > 0);
+const isTouch = () => touchMode ?? (coarse.matches || navigator.maxTouchPoints > 0);
 
 type ControlMode = 'keyboard' | 'mouse' | 'touch';
 const controlSetting = 'viber-mayhem-pie-control';
