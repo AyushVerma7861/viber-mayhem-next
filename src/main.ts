@@ -537,7 +537,7 @@ function openClosingBellOnline(round: number): void {
     newSeed,
     sound: () => effectsVolume > 0,
     toggleSound: () => setVolume('effects', effectsVolume ? 0 : lastEffectsVolume),
-    debug: false,
+    debug: new URLSearchParams(location.search).get('debug') === '1',
     closingBell: { arena: CLOSING_BELL_CAMERA_STUDY, startImmediately: true, fullscreen },
     remote: {
       view: () => heistFrame,
@@ -547,7 +547,7 @@ function openClosingBellOnline(round: number): void {
     onExit() {
       heistClose = undefined;
       heistOpen = false;
-      showOnlineRoom();
+      showOnlineRoom(true);
     },
   });
 }
@@ -684,8 +684,9 @@ function showOnlineRound(): void {
   if (needsLandscape()) syncLandscape();
 }
 
-function showOnlineRoom(): void {
-  if (!networkFrame || !online?.state) return;
+function showOnlineRoom(force = false): void {
+  if (!online?.state) return;
+  if (!force && !networkFrame && !heistOpen && !pizzaScreen.showing && !pieScreen.showing) return;
   releaseControls();
   online.open();
 }
@@ -986,7 +987,7 @@ backToHubButton.addEventListener('click', () => {
     showOnlineRoom();
   } else returnToHub();
 });
-onlineRoomButton.addEventListener('click', showOnlineRoom);
+onlineRoomButton.addEventListener('click', () => showOnlineRoom());
 function syncSound(): void {
   const sound = effectsVolume > 0;
   soundButton.textContent = sound ? 'Effects on' : 'Effects muted';
