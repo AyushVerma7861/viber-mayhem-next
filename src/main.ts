@@ -930,13 +930,9 @@ function frame(now: number): void {
     if (kitchen) {
       const timing = planFrame(accumulated, elapsed);
       accumulated = timing.remainder;
-      if (timing.interrupted) {
-        setPaused(true, 'Play paused after a long interruption. Resume when you are ready.');
-      } else {
-        for (let step = 0; step < timing.steps; step++) {
-          match.step(input());
-          consumeEvents(match, OFFLINE_SEAT, now);
-        }
+      for (let step = 0; step < timing.steps; step++) {
+        match.step(input());
+        consumeEvents(match, OFFLINE_SEAT, now);
       }
     } else {
       // Preserve the historical Freight Tag comparison's frame policy.

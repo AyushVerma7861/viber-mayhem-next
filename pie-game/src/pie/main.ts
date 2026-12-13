@@ -804,31 +804,28 @@ function frame(now: number): void {
   if (!paused && active() && needsLandscape()) setPause(true, 'orientation');
   if (!paused && view && active()) {
     const plan = planFrame(remainder, (now - previousFrame) / 1000);
-    if (plan.interrupted) setPause(true, 'frame-gap');
-    else {
-      remainder = plan.remainder;
-      const move = courtDirection(movement(), camera);
-      const aim = currentAim(move);
-      if (online) {
+    remainder = plan.remainder;
+    const move = courtDirection(movement(), camera);
+    const aim = currentAim(move);
+    if (online) {
+      const toss = !!pendingThrow;
+      pendingThrow = undefined;
+      postPieInput(move, aim, toss);
+      // Smooth the authoritative positions so 20 Hz snapshots read as 60 Hz motion.
+      for (const player of match.players) {
+        player.prev = { ...player.pos };
+        const target = remoteTargets[player.id];
+        player.pos = {
+          x: player.pos.x + (target.x - player.pos.x) * .38,
+          z: player.pos.z + (target.z - player.pos.z) * .38,
+        };
+      }
+    } else {
+      for (let remaining = plan.steps; remaining > 0 && active(); remaining--) {
         const toss = !!pendingThrow;
         pendingThrow = undefined;
-        postPieInput(move, aim, toss);
-        // Smooth the authoritative positions so 20 Hz snapshots read as 60 Hz motion.
-        for (const player of match.players) {
-          player.prev = { ...player.pos };
-          const target = remoteTargets[player.id];
-          player.pos = {
-            x: player.pos.x + (target.x - player.pos.x) * .38,
-            z: player.pos.z + (target.z - player.pos.z) * .38,
-          };
-        }
-      } else {
-        for (let remaining = plan.steps; remaining > 0 && active(); remaining--) {
-          const toss = !!pendingThrow;
-          pendingThrow = undefined;
-          match.step({ move, aim: { direction: aim }, toss });
-          for (const event of match.events) consume(event, now);
-        }
+        match.step({ move, aim: { direction: aim }, toss });
+        for (const event of match.events) consume(event, now);
       }
     }
   }

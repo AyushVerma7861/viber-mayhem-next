@@ -395,14 +395,11 @@ function frame(now: number) {
   } else if (!paused && activeRound() && !document.hidden && !needsLandscape() && !graphics) {
     const clockPlan = planFrame(remainder, elapsed);
     remainder = clockPlan.remainder;
-    if (clockPlan.interrupted) setPaused(true);
-    else {
-      const input = currentInput();
-      for (let n = 0; n < clockPlan.steps; n++) {
-        offlineMatch.step(input);
-        offlineMatch.events.forEach(feedback);
-        kitchenSounds.step(match);
-      }
+    const input = currentInput();
+    for (let n = 0; n < clockPlan.steps; n++) {
+      offlineMatch.step(input);
+      offlineMatch.events.forEach(feedback);
+      kitchenSounds.step(match);
     }
   }
   const blend = online ? online.blend(now) : Math.min(1, remainder * HZ);

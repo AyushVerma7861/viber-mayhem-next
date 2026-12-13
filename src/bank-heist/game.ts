@@ -670,35 +670,30 @@ export function openBankHeist(options: Options): () => void {
     if (!paused && !document.hidden && match.phase !== 'result') {
       const timing = planFrame(remainder, elapsed);
       remainder = timing.remainder;
-      if (timing.interrupted) {
-        // Fullscreen and the first rendered frame can interrupt the countdown on a slower device.
-        if (!office || match.phase === 'play') setPaused('Resume when you’re ready.');
+      const direction = input();
+      const move = overhead ? { x: direction.z, z: -direction.x } : direction;
+      if (options.remote) {
+        options.remote.send(move, ringRequested, stepRequested);
+        ringRequested = false;
+        stepRequested = undefined;
+        applyRemote(match, options.remote.view());
+        for (const event of match.events) consume(event, match);
+        match.events.length = 0;
+        officeAudio?.tick(match);
+        if (!remoteFinished && match.tick >= match.endTick) {
+          remoteFinished = true;
+          finish(match);
+        }
       } else {
-        const direction = input();
-        const move = overhead ? { x: direction.z, z: -direction.x } : direction;
-        if (options.remote) {
-          options.remote.send(move, ringRequested, stepRequested);
+        for (let step = 0; step < timing.steps; step++) {
+          match.step(move, ringRequested, stepRequested);
           ringRequested = false;
           stepRequested = undefined;
-          applyRemote(match, options.remote.view());
           for (const event of match.events) consume(event, match);
-          match.events.length = 0;
           officeAudio?.tick(match);
-          if (!remoteFinished && match.tick >= match.endTick) {
-            remoteFinished = true;
+          if (match.tick >= match.endTick) {
             finish(match);
-          }
-        } else {
-          for (let step = 0; step < timing.steps; step++) {
-            match.step(move, ringRequested, stepRequested);
-            ringRequested = false;
-            stepRequested = undefined;
-            for (const event of match.events) consume(event, match);
-            officeAudio?.tick(match);
-            if (match.tick >= match.endTick) {
-              finish(match);
-              break;
-            }
+            break;
           }
         }
       }
