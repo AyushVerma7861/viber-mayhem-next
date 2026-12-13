@@ -33,6 +33,7 @@ const MAX_ROOMS = Number(process.env.MAYHEM_MAX_ROOMS ?? 8);
 if (!Number.isSafeInteger(MAX_ROOMS) || MAX_ROOMS < 1) throw new Error('MAYHEM_MAX_ROOMS must be a positive integer.');
 const ROOM_CREATION_WINDOW_MS = 10000;
 const RESUME_WINDOW_SECONDS = 60;
+const RESULTS_RESUME_SECONDS = 15;
 const roomCreations: number[] = [];
 let activeRooms = 0;
 const numberInRange = (v: unknown, max: number): v is number =>
@@ -182,6 +183,32 @@ export class MayhemRoom extends Room {
     }, RESUME_WINDOW_SECONDS * 1000);
   }
 
+  /** Results are a natural boundary: keep a short recovery window, not a full minute. */
+  private shortenResumeTimers(): void {
+    for (const [index, seat] of this.seats.entries()) {
+      if (seat.connected || seat.session === null || !seat.eraseTimer) continue;
+      clearTimeout(seat.eraseTimer);
+      const token = seat.resumeToken;
+      seat.eraseTimer = setTimeout(() => {
+        if (!seat.connected && seat.resumeToken === token) this.release(index);
+      }, RESULTS_RESUME_SECONDS * 1000);
+    }
+  }
+
+  /** A host starting the next round should not wait on a seat that is already away. */
+  private releaseAwaySeats(): void {
+    this.seats.forEach((seat, index) => {
+      if (seat.session !== null && !seat.connected) this.release(index);
+    });
+  }
+
+  private enterResults(): void {
+    if (this.phase === 'results') return;
+    this.phase = 'results';
+    this.shortenResumeTimers();
+    this.publishRoom();
+  }
+
   onReconnect(client: Client) {
     const index = this.indexOf(client);
     if (index < 0) return;
@@ -297,6 +324,7 @@ export class MayhemRoom extends Room {
 
   private startRound(client: Client) {
     if (this.indexOf(client) !== this.host || this.phase === 'playing') return;
+    if (this.phase === 'results') this.releaseAwaySeats();
     if (this.seats.some((seat, index) => index !== this.host && seat.connected && !seat.ready)) {
       this.notice(client, 'Waiting for everyone to ready up.');
       return;
@@ -416,12 +444,11 @@ export class MayhemRoom extends Room {
         this.elapsed -= TICK_MS;
         this.pizza.step();
         if (match.phase === 'over') {
-          this.phase = 'results';
-          this.publishRoom();
+          this.enterResults();
           break;
         }
       }
-      if (this.phase === 'results' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
+      if (match.phase === 'over' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
         this.lastSnapshot = match.tick;
         this.broadcast('pizza-snapshot', this.pizzaSnapshot(true));
       }
@@ -439,12 +466,11 @@ export class MayhemRoom extends Room {
         this.elapsed -= TICK_MS;
         this.pie.step();
         if (match.phase === 'results') {
-          this.phase = 'results';
-          this.publishRoom();
+          this.enterResults();
           break;
         }
       }
-      if (this.phase === 'results' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
+      if (match.phase === 'results' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
         this.lastSnapshot = match.tick;
         this.broadcast('pie-snapshot', this.pie.snapshot(this.round, true, this.seats.map(seat => seat.lastSequence)));
       }
@@ -456,12 +482,11 @@ export class MayhemRoom extends Room {
         this.elapsed -= TICK_MS;
         this.heist.step();
         if (match.phase === 'result') {
-          this.phase = 'results';
-          this.publishRoom();
+          this.enterResults();
           break;
         }
       }
-      if (this.phase === 'results' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
+      if (match.phase === 'result' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
         this.lastSnapshot = match.tick;
         this.broadcast('heist-snapshot', this.heist.snapshot(this.round, this.seats.map(seat => seat.lastSequence), true));
       }
@@ -482,12 +507,11 @@ export class MayhemRoom extends Room {
         }
       }
       if (this.match.phase === 'result') {
-        this.phase = 'results';
-        this.publishRoom();
+        this.enterResults();
         break;
       }
     }
-    if (this.phase === 'results' || this.match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
+    if (this.match.phase === 'result' || this.match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
       this.lastSnapshot = this.match.tick;
       this.broadcast('snapshot', this.snapshot(this.events));
       this.events = [];
