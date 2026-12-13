@@ -5,6 +5,7 @@ RUN npm ci --include=dev --no-audit --no-fund
 COPY index.html tsconfig.json vite.config.ts build.mjs ./
 COPY src ./src
 COPY server ./server
+COPY public ./public
 COPY pizza-party ./pizza-party
 RUN npm run build:online
 
