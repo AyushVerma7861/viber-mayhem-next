@@ -491,8 +491,11 @@ function postPieInput(move: Vec, aim: Vec, toss: boolean): void {
   }, location.origin);
 }
 
-if (online) {
+if (window.parent !== window) {
   window.parent.postMessage({ type: 'mounted' }, location.origin);
+}
+
+if (online) {
   window.addEventListener('message', event => {
     if (event.origin !== location.origin || !event.data || typeof event.data !== 'object') return;
     const data = event.data as {
