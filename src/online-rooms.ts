@@ -601,6 +601,7 @@ export function createOnlineRooms(callbacks: Callbacks) {
       if (room !== joined || view?.game !== 'pie-in-the-face' || snapshot.round !== view.round ||
           snapshot.view.tick < frameTick || snapshot.view.tick === frameTick && !awaitingSnapshot) return;
       frameTick = snapshot.view.tick;
+      sequence = Math.max(sequence, (snapshot.acknowledgments[view.you] ?? -1) + 1);
       if (awaitingSnapshot) finishSync();
       callbacks.pieSnapshot(snapshot);
     });

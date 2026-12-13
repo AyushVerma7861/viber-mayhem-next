@@ -25,7 +25,8 @@ test('pie round drives only connected seats and snapshots the full arena', () =>
   assert.ok(round.match.botMode(1));
   assert.ok(round.match.botMode(3));
 
-  const snapshot = round.snapshot(1, false);
+  const snapshot = round.snapshot(1, false, [5, -1, 2, -1]);
+  assert.deepEqual(snapshot.acknowledgments, [5, -1, 2, -1]);
   assert.deepEqual(snapshot.seats, [0, 2]);
   assert.equal(snapshot.view.players.length, 4);
   assert.equal(snapshot.view.crates.length, 4);

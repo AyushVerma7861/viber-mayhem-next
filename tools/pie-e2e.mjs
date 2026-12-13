@@ -53,6 +53,7 @@ for (let i = 0; i < 35; i++) {
   a.send('input', { round: room.a.round, sequence: sequence++, x: 1, z: 0, toss: false });
 }
 await waitUntil('seat 0 authority', () => snapshots.a.at(-1).view.players[0].pos.x - before[0].x > .5);
+await waitUntil('seat 0 acknowledgements', () => (snapshots.a.at(-1).acknowledgments?.[0] ?? -1) >= sequence - 1);
 const afterA = snapshots.a.at(-1).view.players[0].pos.x;
 const afterB = snapshots.b.at(-1).view.players[0].pos.x;
 if (afterB - before[0].x <= .5) throw new Error('Second client did not see seat 0 move');
@@ -63,6 +64,7 @@ for (let i = 0; i < 35; i++) {
   b.send('input', { round: room.b.round, sequence: sequence++, x: 0, z: -1, toss: false });
 }
 await waitUntil('seat 1 authority', () => snapshots.b.at(-1).view.players[1].pos.z - before[1].z < -.5);
-console.log('pie room e2e: joined, readied, started, snapshots synced, both seats authoritative');
+await waitUntil('seat 1 acknowledgements', () => (snapshots.b.at(-1).acknowledgments?.[1] ?? -1) >= sequence - 1);
+console.log('pie room e2e: joined, readied, started, snapshots synced, both seats authoritative and acknowledged');
 await a.leave();
 await b.leave();

@@ -265,7 +265,7 @@ export class MayhemRoom extends Room {
     client.send('room', this.roomView(index));
     if (this.phase === 'waiting') return;
     if (this.pizza) client.send('pizza-snapshot', this.pizzaSnapshot(false));
-    else if (this.pie) client.send('pie-snapshot', this.pie.snapshot(this.round, false));
+    else if (this.pie) client.send('pie-snapshot', this.pie.snapshot(this.round, false, this.seats.map(seat => seat.lastSequence)));
     else client.send('snapshot', this.snapshot([]));
   }
 
@@ -335,7 +335,7 @@ export class MayhemRoom extends Room {
     // Stay unlocked so resumed seats can rejoin by room code. onAuth rejects new joins.
     this.publishRoom();
     if (this.pizza) this.broadcast('pizza-snapshot', this.pizzaSnapshot(false));
-    else if (this.pie) this.broadcast('pie-snapshot', this.pie.snapshot(this.round, false));
+    else if (this.pie) this.broadcast('pie-snapshot', this.pie.snapshot(this.round, false, this.seats.map(seat => seat.lastSequence)));
     else if (this.heist) this.broadcast('heist-snapshot', this.heist.snapshot(this.round, this.seats.map(seat => seat.lastSequence), false));
     else this.broadcast('snapshot', this.snapshot([]));
   }
@@ -446,7 +446,7 @@ export class MayhemRoom extends Room {
       }
       if (this.phase === 'results' || match.tick - this.lastSnapshot >= SNAPSHOT_TICKS) {
         this.lastSnapshot = match.tick;
-        this.broadcast('pie-snapshot', this.pie.snapshot(this.round, true));
+        this.broadcast('pie-snapshot', this.pie.snapshot(this.round, true, this.seats.map(seat => seat.lastSequence)));
       }
       return;
     }

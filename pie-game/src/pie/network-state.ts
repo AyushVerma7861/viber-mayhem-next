@@ -23,6 +23,8 @@ export type PieView = {
 
 export type PieSnapshot = {
   round: number;
+  /** Highest accepted input sequence per seat. */
+  acknowledgments: number[];
   /** Seats driven by humans this round; every other seat is a bot. */
   seats: number[];
   /** Last applied input per seat, so the client can predict its own Viber. */

@@ -61,10 +61,11 @@ export class PieRound {
     for (const event of this.match.events) this.events.push({ ...event, tick: this.match.tick });
   }
 
-  snapshot(round: number, includeEvents: boolean): PieSnapshot {
+  snapshot(round: number, includeEvents: boolean, acknowledgments: number[] = []): PieSnapshot {
     const match = this.match;
     return {
       round,
+      acknowledgments,
       seats: SEATS.filter(seat => this.active.has(seat)),
       directions: SEATS.map(seat => this.active.has(seat) ? (this.inputs[seat]?.move ?? null) : null),
       events: includeEvents ? this.events.splice(0) : [],
