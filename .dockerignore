@@ -10,5 +10,8 @@
 !server/
 !server/**
 !build.mjs
+!public/
+!public/pie/
+!public/pie/**
 !pizza-party/
 !pizza-party/**
