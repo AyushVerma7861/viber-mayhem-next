@@ -973,9 +973,13 @@ export function createOnlineRooms(callbacks: Callbacks) {
       if (!connected || view?.game !== 'pizza-party' || view.round !== round || view.phase !== 'playing') return;
       message('input', { round, sequence: sequence++, tick, ...direction });
     },
-    sendHeistInput(round: number, direction: Vec) {
+    sendHeistInput(round: number, direction: Vec, ringBell = false, quickStep?: Vec) {
       if (!connected || view?.game !== 'closing-bell' || view.round !== round || view.phase !== 'playing') return;
-      message('input', { round, sequence: sequence++, ...direction });
+      message('input', {
+        round, sequence: sequence++, ...direction,
+        ...(ringBell ? { ringBell: true } : {}),
+        ...(quickStep ? { quickStep } : {}),
+      });
     },
     pizzaLoaded(round: number) {
       if (view?.game === 'pizza-party' && view.round === round && view.phase === 'playing') message('pizza-loaded', round);

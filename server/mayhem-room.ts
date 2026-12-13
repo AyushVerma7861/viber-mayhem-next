@@ -357,6 +357,10 @@ export class MayhemRoom extends Room {
       input.sequence <= seat.lastSequence || typeof input.x !== 'number' || typeof input.z !== 'number' ||
       !Number.isFinite(input.x) || !Number.isFinite(input.z)) return;
     if (this.pizza && !numberInRange(input.tick, Number.MAX_SAFE_INTEGER)) return;
+    const ringBell = input.ringBell === true;
+    const quickStep = input.quickStep && Number.isFinite(input.quickStep.x) && Number.isFinite(input.quickStep.z)
+      ? { x: Math.max(-1, Math.min(1, input.quickStep.x)), z: Math.max(-1, Math.min(1, input.quickStep.z)) }
+      : undefined;
     seat.lastSequence = input.sequence;
     seat.receivedAt = performance.now();
     seat.input = {
@@ -364,7 +368,7 @@ export class MayhemRoom extends Room {
       x: Math.max(-1, Math.min(1, input.x)), z: Math.max(-1, Math.min(1, input.z)),
     };
     if (this.pizza) this.pizza.queue(index, input.tick!, { x: seat.input.x, z: seat.input.z });
-    if (this.heist) this.heist.queue(index, { x: seat.input.x, z: seat.input.z });
+    if (this.heist) this.heist.queue(index, { x: seat.input.x, z: seat.input.z }, ringBell, quickStep);
     if (this.pie) {
       const aim = input.aim && Number.isFinite(input.aim.x) && Number.isFinite(input.aim.z)
         ? { direction: { x: input.aim.x, z: input.aim.z } }

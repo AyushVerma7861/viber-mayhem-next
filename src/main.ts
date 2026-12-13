@@ -544,7 +544,7 @@ function openClosingBellOnline(round: number): void {
     closingBell: { arena: CLOSING_BELL_CAMERA_STUDY, startImmediately: true, fullscreen },
     remote: {
       view: () => heistFrame,
-      send: direction => online?.sendHeistInput(heistRound, direction),
+      send: (direction, ringBell, quickStep) => online?.sendHeistInput(heistRound, direction, ringBell, quickStep),
     },
     onRematch: () => online?.rematch(),
     onExit() {

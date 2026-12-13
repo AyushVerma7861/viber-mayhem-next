@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CLOSING_BELL_CAMERA_STUDY } from '../src/bank-heist/arena.ts';
+import { CLOSING_BELL_BELL_TEST, CLOSING_BELL_CAMERA_STUDY } from '../src/bank-heist/arena.ts';
 import { READY_TICKS } from '../src/bank-heist/simulation.ts';
 import { HeistRound } from '../server/heist-round.ts';
 
@@ -52,6 +52,29 @@ test('a human runner stops when input goes stale', () => {
     round.match.players[0].position.x - before.x,
     round.match.players[0].position.z - before.z);
   assert.ok(drift < 0.05, 'runner stops after input goes stale');
+});
+
+test('a queued Quick Step fires once on the server round', () => {
+  const round = start(37, [0, 1]);
+  round.queue(0, { x: 0, z: 0 }, false, { x: 1, z: 0 });
+  round.step();
+  const first = round.snapshot(1, [], true).view.events.filter(event => event.type === 'quick-step' && event.seat === 0);
+  assert.equal(first.length, 1, 'the request produces one Quick Step');
+  round.step();
+  const second = round.snapshot(1, [], true).view.events.filter(event => event.type === 'quick-step' && event.seat === 0);
+  assert.equal(second.length, 0, 'the request is consumed, not repeated');
+});
+
+test('a queued bell ring is applied to a bell-enabled arena', () => {
+  const round = new HeistRound(CLOSING_BELL_BELL_TEST);
+  round.start(41, [0]);
+  for (let tick = 0; tick < READY_TICKS + 2; tick++) round.step();
+  const bell = round.match.chaos!.bells[0];
+  round.match.players[0].position = { ...bell.position };
+  round.queue(0, { x: 0, z: 0 }, true);
+  round.step();
+  const events = round.snapshot(1, [], true).view.events;
+  assert.equal(events.filter(event => event.type === 'bell' && event.seat === 0).length, 1);
 });
 
 test('a full four-human round reaches its deadline and reports every runner', () => {

@@ -13,6 +13,9 @@ export class HeistRound {
   private readonly arena: HeistArena;
   private active = new Set<number>();
   private directions: Vec[] = SEATS.map(() => STILL);
+  private ringRequests: boolean[] = SEATS.map(() => false);
+  private stepRequests: (Vec | undefined)[] = SEATS.map(() => undefined);
+  private events: HeistSnapshot['view']['events'] = [];
   private lastTick: number[] = SEATS.map(() => -Infinity);
 
   constructor(arena: HeistArena) {
@@ -24,16 +27,23 @@ export class HeistRound {
     this.match = new HeistMatch(this.arena, seed);
     this.active = new Set(humans);
     this.directions = SEATS.map(() => STILL);
+    this.ringRequests = SEATS.map(() => false);
+    this.stepRequests = SEATS.map(() => undefined);
+    this.events = [];
     this.lastTick = SEATS.map(() => -Infinity);
   }
 
-  queue(seat: number, direction: Vec): void {
+  queue(seat: number, direction: Vec, ringBell = false, quickStep?: Vec): void {
     this.directions[seat] = direction;
+    if (ringBell) this.ringRequests[seat] = true;
+    if (quickStep) this.stepRequests[seat] = quickStep;
     this.lastTick[seat] = this.match.tick;
   }
 
   clear(seat: number): void {
     this.directions[seat] = STILL;
+    this.ringRequests[seat] = false;
+    this.stepRequests[seat] = undefined;
     this.lastTick[seat] = -Infinity;
   }
 
@@ -42,14 +52,20 @@ export class HeistRound {
     const inputs = SEATS.map((seat): SeatControl | undefined => {
       if (!this.active.has(seat)) return undefined;
       if (nextTick - this.lastTick[seat] >= STALE_TICKS) this.directions[seat] = STILL;
-      return { direction: this.directions[seat] };
+      const ringBell = this.ringRequests[seat];
+      const quickStep = this.stepRequests[seat];
+      this.ringRequests[seat] = false;
+      this.stepRequests[seat] = undefined;
+      return { direction: this.directions[seat], ringBell, quickStep };
     });
     this.match.stepSeats(inputs);
+    this.events.push(...this.match.events.map(event => ({ ...event })));
+    this.match.events.length = 0;
   }
 
   snapshot(round: number, acknowledgments: number[], includeEvents: boolean): HeistSnapshot {
     const match = this.match;
-    const events = includeEvents ? match.events.splice(0) : [];
+    const events = includeEvents ? this.events.splice(0) : [];
     return {
       round,
       acknowledgments,

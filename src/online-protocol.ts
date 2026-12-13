@@ -42,4 +42,8 @@ export interface OnlineInput extends Vec {
   /** Pie in the Face only: throw on this tick and the aim direction to throw along. */
   toss?: boolean;
   aim?: { x: number; z: number };
+  /** Closing Bell only: one-shot bell ring request. */
+  ringBell?: boolean;
+  /** Closing Bell only: one-shot Quick Step direction. */
+  quickStep?: Vec;
 }
