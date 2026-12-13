@@ -13,5 +13,8 @@
 !public/
 !public/pie/
 !public/pie/**
+!pie-game/
+!pie-game/src/
+!pie-game/src/**
 !pizza-party/
 !pizza-party/**

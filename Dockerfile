@@ -6,6 +6,7 @@ COPY index.html tsconfig.json vite.config.ts build.mjs ./
 COPY src ./src
 COPY server ./server
 COPY public ./public
+COPY pie-game ./pie-game
 COPY pizza-party ./pizza-party
 RUN npm run build:online
 
@@ -17,6 +18,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY --from=build /app/online-dist ./online-dist
 COPY --from=build /app/server ./server
 COPY --from=build /app/src ./src
+COPY --from=build /app/pie-game/src ./pie-game/src
 COPY --from=build /app/pizza-party/geometry.ts /app/pizza-party/layout.ts /app/pizza-party/navigation.ts /app/pizza-party/network-state.ts /app/pizza-party/shared-orders.ts /app/pizza-party/simulation.ts ./pizza-party/
 USER node
 EXPOSE 8080
