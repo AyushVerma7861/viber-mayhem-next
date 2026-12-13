@@ -1218,7 +1218,7 @@ if (usesHub) {
     previewPing: onlineEnabled ? undefined : () => playFromHub(true),
     openOnline: online && (() => {
       online?.open();
-      activateMatch();
+      unlockAudio();
     }),
   });
   document.title = 'Viber Mayhem';
